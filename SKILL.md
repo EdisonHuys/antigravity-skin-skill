@@ -1,12 +1,43 @@
 ---
 name: antigravity-skin
 description: >-
-  Antigravity 2.0 桌面交互端轻量毛玻璃换肤与壁纸定制技能。支持为 Antigravity 2.0 切换全景壁纸（如国风「粉蝶华裳」、实景「桥本有菜」、真人「陈一一 · 阳光微热」等预设主题或任意自定义图片）、应用左侧边栏同款轻透磨砂毛玻璃视觉、维持聊天阅读流 896px 轴心居中对齐、实现吸顶消息防重叠柔焦毛玻璃、底部输入框与工件单层轻透微光、彻底解除原生 10vh 截断与遮罩、斜杠指令弹窗聚焦磨砂、交互选项极高辨识度的选中发光光晕与指示条、无抖动平滑悬停，以及随时一键无损还原官方原生外观。当用户提出换肤、更换背景、制作新皮肤、自定义壁纸、修改毛玻璃透明度、优化弹窗选项视觉或还原皮肤时使用此技能。
+  Antigravity 2.0 桌面交互端轻量毛玻璃换肤与 Obsidian Prism 光学工作台增强技能。支持为 Antigravity 2.0 切换全景壁纸（如国风「粉蝶华裳」、实景「桥本有菜」、真人「陈一一 · 阳光微热」等预设主题或任意自定义图片）、应用轻透磨砂毛玻璃视觉、维持聊天阅读流 896px 轴心居中对齐、独立悬浮毛玻璃胶囊吸顶、设置弹窗深色磨砂隔离、中文界面热汉化、集成高性能零 Sidecar 的 Obsidian Prism 增强套件（代码块吸顶折叠、会话大纲与一键收起历史步骤、右键快捷菜单与 /btw 侧边追问、原生 CSS Highlights 丝绒流式水墨渐显、阻尼弹簧微动效与流畅打字光标、顶栏轻量棱镜控制面板），以及随时一键无损还原官方原生外观。当用户提出换肤、更换背景、制作新皮肤、自定义壁纸、开启或关闭 Prism 增强、调整性能模式、优化弹窗视觉或还原皮肤时使用此技能。
 ---
 
-# Antigravity 2.0 桌面换肤与毛玻璃主题技能 (Antigravity Dream Skin)
+# Antigravity 2.0 桌面换肤与 Obsidian Prism 增强技能 (Antigravity Dream Skin)
 
-本技能用于为 Electron 架构的 **Antigravity 2.0 桌面交互端**提供无侵入式的热注入换肤能力。基于 Chrome DevTools Protocol (CDP)，无需编译或修改应用安装包，即可在运行时实时注入全景壁纸、轻透毛玻璃质感、居中对齐布局、吸顶消息柔焦防透与高辨识度交互视觉，并支持一键秒级还原与开机常驻守护。
+本技能用于为 Electron 架构的 **Antigravity 2.0 桌面交互端**提供无侵入式的热注入换肤、中文界面汉化与 **Obsidian Prism 光学工作台增强**能力。基于 Chrome DevTools Protocol (CDP)，无需编译或修改应用安装包，即可在运行时实时注入全景壁纸、轻透毛玻璃质感与六大高性能纯前端工作台增强模块，并支持一键秒级无损还原与 Windows / macOS 开机常驻守护。
+
+---
+
+## 💎 Obsidian Prism 核心增强套件（高性能零 Sidecar 版）
+
+深度借鉴并重构自 Obsidian Prism 光学交互体系，严格剔除 WebGL2/Canvas 宠物体与重型后端 Sidecar，仅保留 6 项**高实用、高性能、强兼容**的纯前端工作台增强模块，全面对齐暖金单层磨砂视觉语言：
+
+1. **工作台阅读与导航增强（Workbench Enhancer）**：
+   * **代码块吸顶顶栏 + 长代码块手动折叠（`>= 48` 行）**：流式输出末尾代码块自动跳过，输出完成后挂载「折叠 / 展开」胶囊按钮；折叠超视口卡片时自动补偿 `scrollTop` 防止页面跳动。
+   * **会话大纲浮层 + 一键收起历史步骤**：挂在侧边导航轨顶部的 `☰` 触发按钮，支持关键词检索轮次、点击平滑跳转并触发暖金声呐定位脉冲；内置按帧（每 rAF 2 项）收起非当前轮次的思考与执行步骤。
+   * **快捷键与平滑回底**：非编辑态 `Alt+↑` / `Alt+↓` 快速在用户提问轮次间切换，`Esc` 关闭任意 Prism 浮层，优化 `.agy-scroll-bottom` 为阻尼平滑回底。
+2. **会话右键快捷菜单与 `/btw` 侧边追问（Context Menu）**：
+   * 在对话阅读区非编辑区域点击右键，弹出单层深暖紫磨砂快捷菜单（按住 `Shift+右键` 放行系统原生菜单）。
+   * 选区态提供「复制」「侧边追问选区 (`/btw`)」「基于选区规划 (`/plan`)」及快捷指令「压缩上下文 (`/compact`)」「沉淀规则 (`/learn`)」「访谈对齐 (`/grill-me`)」；无选区态提供「打开侧边会话 (`/btw`)」与常用斜杠指令。
+3. **丝绒流式水墨渐显（5-Step Ink Streaming）**：
+   * 基于 Chromium 原生 `CSS.highlights` + `Highlight` 实现 5 档水墨渐显（0 额外 DOM 包装节点、0 强制重排）。
+   * 仅在检测到智能体运行态时激活，空闲保持 **0fps 休眠**；`--perf-mode performance` 或系统减少动态效果模式下自动禁用。
+4. **物理阻尼弹簧微动效与流畅打字光标（Motion & Smooth Caret）**：
+   * 解析阻尼弹簧生成原生 CSS `linear(...)` 缓动，仅作用于纯合成层 `transform` / `opacity`。
+   * 采用读写分离（measure/mutate 双拍）与 `ResizeObserver` 尺寸缓存，为输入框提供暖金丝滑光标，零同步回流，卸载时完整恢复原生光标。
+5. **顶栏轻量棱镜控制面板（Quick Control Panel）**：
+   * 挂载于窗口顶栏的极简棱镜图标按钮，支持：
+     * **皮肤实时微调**：壁纸压暗遮罩滑块（`0%~65%`，纯 CSS 变量 `--antigravity-skin-scrim` 实时更新、零重排）、「专注暗幕」一键切换；
+     * **预设主题浏览**：展示本地 `themes/` 扫描到的全部预设主题元数据，支持一键复制切换命令；
+     * **本会话状态胶囊**：按需统计当前轮次数与估算字符/Token 量，提供一键「收起历史步骤」「填入 `/compact`」；
+     * **模块与性能热开关**：独立热启停各子模块，即时切换 `balanced`（平衡高质）与 `performance`（极致省电）模式，偏好自动持久化至 `localStorage`。
+6. **高性能与强兼容工程铁律**：
+   * **动态流式区零模糊**：严禁给流式回复正文、代码块、吸顶提问气泡及滚动视口施加 `backdrop-filter`，避免 GPU 合成卡顿；
+   * **零全页 `characterData` 监听与汉化短路隔离**：所有 Prism 自建 DOM 均标记 `data-antigravity-prism-owned="1"` 与 `data-antigravity-zh-skip="1"`，`zh_translator.js` 纳秒级短路跳过；
+   * **CDP 窗口精准过滤**：自动过滤 `devtools://`、`data:` 预加载页、`about:`、`plugin:` 等非宿主页面，避免误注入或漏还原；
+   * **100% 幂等重入与无损卸载**：统一清理注册表集中释放所有监听器、观察器、定时器、rAF 与 `CSS.highlights`，支持重复热注入零残留与一键彻底恢复原生外观。
 
 ---
 
@@ -44,31 +75,30 @@ description: >-
 * `amberAccent` / 强调高光：`#f59e0b`
 
 ### 第四步：执行核心工程避坑原则
-所有主题开发必须遵守以下 5 大硬核工程铁律，杜绝视觉残缺：
+所有主题开发必须遵守以下 5 大硬核工程铁律，杜绝视觉残缺与流式掉帧：
 1. **独立悬浮毛玻璃胶囊吸顶（Floating Glass Capsule Sticky Header）**：
    * 用户发出的提问卡片采用 `position: sticky; top: 4px` 独立悬浮吸顶，外层全宽通栏（`md-sticky-message-bleed`）保持 100% 透明，彻底消除全宽深色切线对壁纸的切割。
    * 提问卡片与下方智能体回复保持充裕的 `24px` 呼吸间距，杜绝文字下压截断与上穿漏字。
 2. **根治多层嵌套变黑（Single-Layer Glass vs Compound Alpha）**：
    * 输入框、提问气泡等组件在 Tailwind 下常常是外层 `bg-card-border` 套内层 `bg-card`。
-   * 必须只保留一层有效磨砂，内层所有多余背景强制清零（`transparent`），防止双重透明度叠加变黑。
+   * 必须只保留一层有效背景，内层所有多余背景强制清零（`transparent`），防止双重透明度叠加变黑。
 3. **解除原生长文本 10vh 截断与渐变灰雾（Unmask & Uncap）**：
    * 强制解除客户端自带的 `max-h-[10vh]` 截断与 `mask-image: linear-gradient`，防止用户长提问或带图消息下半截被吞。
 4. **主滚动容器安全留白与抗闪烁（Anti-Jitter Safe Zone）**：
    * 视口自身保持 `padding-bottom: 0px !important`，在内容容器保持舒缓内边距，杜绝自动贴底滚动与双重 padding 产生的振荡闪烁。
-5. **快捷指令菜单高斯聚焦（Slash Popup Blur Isolation）**：
-   * 输入框触发的 `/` 斜杠命令与技能菜单（`bottom-full`）必须配置深色高聚焦磨砂（`blur(28px)`），防止无底色与工作区文字“叠罗汉”。
+5. **快捷指令与设置弹窗高斯聚焦（Popup & Settings Modal Blur Isolation）**：
+   * 输入框 `/` 斜杠菜单（`bottom-full`）与系统设置弹窗（`[role="dialog"]`）配置高不透明度深色磨砂隔离，避免底层聊天文字穿透重叠；同时动态流式内容区严禁启用 `backdrop-filter`。
 
 ### 第五步：CDP 热注入与多窗口实机验证
-1. 运行 `node scripts/apply_skin.mjs --theme <theme-id>`，脚本会自动读取活动 CDP 端口并完成注入。
-2. 通过 CDP 执行截图抓取，检查：
-   * 中间工作区背景是否 100% 透明直现壁纸。
-   * 用户吸顶消息在滚动时是否稳固遮挡底层文字且不透字。
-   * 输入框、代码块与工件卡片是否具有轻透单层毛玻璃质感，零死黑。
-   * 行内代码与正文是否锐利清晰无灰雾。
+1. 运行 `node scripts/apply_skin.mjs --theme <theme-id>`，脚本会自动探测活动 CDP 端口并完成皮肤、中文汉化与 Prism 套件热注入。
+2. 验证清单：
+   * 中间工作区背景透明直现高清壁纸，顶栏出现棱镜控制面板入口。
+   * 吸顶提问气泡滚动稳定遮挡、不压字，代码块折叠与大纲导航可正常交互。
+   * `--no-prism` 模式可干净卸载 Prism 并保留皮肤；`restore_skin.mjs` 可一键无损还原官方原生外观。
 
 ### 第六步：更新元数据与提交推送
 1. 同步修改 `SKILL.md`、`README.md` 与 `references/styling_guide.md`。
-2. 将新增的 `themes/<theme-id>/` 资源与脚本提交至 Git，编写规范的简体中文 Conventional Commits 并推送到远程仓库。
+2. 确保不提交 `active_theme.json` 等运行期临时状态文件，使用简体中文 Conventional Commits 提交并推送。
 
 ---
 
@@ -88,15 +118,19 @@ description: >-
 
 ## 🚀 常用操作指引
 
-### 1. 应用精选预设主题
+### 1. 应用精选预设主题（默认开启 Prism 平衡高质模式）
 ```bash
-# 应用「陈一一 · 阳光微热」最新真人胶片主题
+# 应用「陈一一 · 阳光微热」并启用 Prism 增强（默认 balanced 模式）
 node scripts/apply_skin.mjs --theme lin-yiyi
 
-# 应用「粉蝶华裳」国风主题
-node scripts/apply_skin.mjs --theme pink-hanfu
+# 开启 Prism 极致省电模式（禁用流式水墨与弹层高斯模糊，零动效开销）
+node scripts/apply_skin.mjs --theme lin-yiyi --perf-mode performance
 
-# 应用「桥本有菜」日系主题
+# 仅应用毛玻璃壁纸皮肤，关闭并清理 Prism 增强套件
+node scripts/apply_skin.mjs --theme lin-yiyi --no-prism
+
+# 应用「粉蝶华裳」国风主题 / 「桥本有菜」日系主题
+node scripts/apply_skin.mjs --theme pink-hanfu
 node scripts/apply_skin.mjs --theme arina-hashimoto
 ```
 
@@ -106,16 +140,25 @@ node scripts/apply_skin.mjs --theme arina-hashimoto
 node scripts/apply_skin.mjs --image "/path/to/your/wallpaper.jpg" --name "自定义主题" --tagline "心之所向，皆为风景"
 ```
 
-可选参数：
-* `--image <path>`：本地图片绝对路径。
+完整 CLI 参数列表：
 * `--theme <name>`：预设主题目录名称。
+* `--image <path>`：本地图片绝对路径。
+* `--name <text>` / `--tagline <text>`：自定义主题名称与标语。
 * `--focus-x <0-1>`：壁纸横向焦点位置（0.0 ~ 1.0，人像靠右建议 `0.72`，居中为 `0.5`）。
 * `--focus-y <0-1>`：壁纸纵向焦点位置（0.0 ~ 1.0，通常设为 `0.45`）。
-* `--blur <px>`：毛玻璃模糊度（默认 `16px`）。
+* `--blur <px>`：毛玻璃模糊度参数（默认 `16`）。
 * `--opacity <0-1>`：毛玻璃底色不透明度（默认 `0.18`）。
-* `--port <number>`：显式指定 Antigravity 调试端口（若省略则自动探测）。
+* `--prism` / `--no-prism`：显式启用（默认）或禁用并卸载 Obsidian Prism 核心增强套件。
+* `--perf-mode <balanced|performance>`：Prism 性能档位，默认 `balanced`（平衡高质）；`performance`（极致省电）关闭流式水墨与弹层模糊以获得最低资源占用。
+* `--port <number>`：显式指定 Antigravity CDP 调试端口（省略则自动跨平台探测）。
 
-### 3. 开机与重启自动注入（常驻守护进程）
+### 3. 快捷键一览（Prism 启用时）
+* `Alt + ↑` / `Alt + ↓`：非编辑状态下在用户提问轮次间快速跳转。
+* `Esc`：关闭控制面板、会话大纲或右键快捷菜单。
+* `Shift + 右键`：在对话区临时绕过 Prism 右键菜单，呼出浏览器/系统原生菜单。
+
+### 4. 开机与重启自动注入（常驻守护进程）
+守护进程自动巡检皮肤、中文汉化与 Prism 引擎版本状态，严格尊重 `active_theme.json` 中的开关与性能档位：
 ```bash
 # Windows (PowerShell):
 powershell -ExecutionPolicy Bypass -File .\scripts\install_daemon.ps1
@@ -130,12 +173,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\uninstall_daemon.ps1
 ./scripts/uninstall_daemon.sh
 ```
 
-### 4. 一键还原官方原生外观
+### 5. 一键无损还原官方原生外观
+彻底卸载皮肤、壁纸、内联样式与 Prism 引擎（含全部 DOM、事件监听、观察器与 Highlight）：
 ```bash
 node scripts/restore_skin.mjs
 ```
 
-### 5. 查看所有本地可用主题
+### 6. 查看所有本地可用主题
 ```bash
 node scripts/list_themes.mjs
 ```
@@ -146,28 +190,27 @@ node scripts/list_themes.mjs
 
 ```text
 antigravity-skin/
-├── SKILL.md                  # 技能主说明文件（含主题制作完整流程与设计规范）
-├── README.md                 # 项目使用说明
-├── active_theme.json         # 当前激活主题状态持久化配置
+├── SKILL.md                    # 技能主说明文件（含 Prism 增强与主题制作完整流程）
+├── README.md                   # 项目使用说明
+├── active_theme.json           # 运行期当前激活主题与 Prism 状态持久化配置（已加入 .gitignore）
 ├── scripts/
-│   ├── apply_skin.mjs        # 核心：CDP 样式与壁纸热注入脚本（含防重叠与去遮罩机制）
-│   ├── restore_skin.mjs      # 核心：皮肤卸载与官方默认外观还原脚本
-│   ├── daemon.mjs            # 守护进程：监听应用启动并自动注入激活主题
-│   ├── install_daemon.sh     # 守护服务安装脚本 (macOS LaunchAgent)
-│   ├── uninstall_daemon.sh   # 守护服务卸载脚本
-│   └── list_themes.mjs       # 工具：扫描并列出本地主题库
+│   ├── apply_skin.mjs          # 核心：CDP 壁纸/毛玻璃、中文汉化与 Prism 套件热注入脚本
+│   ├── prism_engine.js         # 核心：Obsidian Prism 零 Sidecar 前端增强引擎（含清理注册表）
+│   ├── prism_styles.js         # 核心：Obsidian Prism 暖金磨砂隔离样式生成器
+│   ├── zh_translator.js        # 核心：Antigravity 2.0 高性能剪枝中文汉化引擎
+│   ├── restore_skin.mjs        # 核心：皮肤与 Prism 全窗口无损卸载还原脚本
+│   ├── daemon.mjs              # 守护进程：自动巡检并热补丁皮肤、汉化与 Prism 状态
+│   ├── install_daemon.ps1      # Windows 常驻守护服务安装脚本
+│   ├── uninstall_daemon.ps1    # Windows 常驻守护服务卸载脚本
+│   ├── install_daemon.sh       # macOS LaunchAgent 守护服务安装脚本
+│   ├── uninstall_daemon.sh     # macOS 守护服务卸载脚本
+│   └── list_themes.mjs         # 工具：扫描并列出本地主题库
 ├── themes/
-│   ├── lin-yiyi/             # 预设主题：陈一一 · 阳光微热（真人胶片唯美壁纸）
-│   │   ├── background.jpg    # 壁纸图片
-│   │   └── theme.json        # 主题配置
-│   ├── pink-hanfu/           # 预设主题：粉蝶华裳 16:9 全景国风
-│   │   ├── background.jpg    # 壁纸图片
-│   │   └── theme.json        # 主题配置
-│   └── arina-hashimoto/      # 预设主题：桥本有菜 实景壁纸
-│       ├── background.jpg    # 壁纸图片
-│       └── theme.json        # 主题元数据
+│   ├── lin-yiyi/               # 预设主题：陈一一 · 阳光微热（及衍生系列）
+│   ├── pink-hanfu/             # 预设主题：粉蝶华裳 16:9 全景国风
+│   └── arina-hashimoto/        # 预设主题：桥本有菜 实景壁纸
 └── references/
-    └── styling_guide.md      # 底层 CSS 架构与避坑规范全景指南
+    └── styling_guide.md        # 底层 CSS 架构与避坑规范全景指南
 ```
 
 ---

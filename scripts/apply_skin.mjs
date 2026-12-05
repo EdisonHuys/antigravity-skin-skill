@@ -1,14 +1,20 @@
 import http from "node:http";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import {
+  PRISM_ENGINE_VERSION,
+  buildPrismInjectScript,
+  buildPrismCleanupScript
+} from "./prism_engine.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const require = createRequire(import.meta.url);
 
-// Locate available WebSocket implementation
+// 探测可用的 WebSocket 实现（兼容 Node 18/20/22/24 原生与 ws 包）
 let WebSocket;
 try {
   WebSocket = globalThis.WebSocket;
@@ -28,7 +34,7 @@ if (!WebSocket) {
   }
 }
 
-// Parse command line arguments
+// 解析命令行参数（100% 向后兼容旧参数，新增 Prism 开关与性能模式）
 function parseArgs() {
   const args = process.argv.slice(2);
   const options = {
@@ -40,7 +46,15 @@ function parseArgs() {
     focusY: 0.5,
     blur: 16,
     opacity: 0.18,
-    port: null
+    port: null,
+    prism: true,
+    prismExplicit: false,
+    perfMode: "balanced",
+    perfModeExplicit: false,
+    blurExplicit: false,
+    opacityExplicit: false,
+    focusXExplicit: false,
+    focusYExplicit: false
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -55,44 +69,162 @@ function parseArgs() {
       options.tagline = args[++i];
     } else if (arg === "--focus-x" && args[i + 1]) {
       options.focusX = parseFloat(args[++i]);
+      options.focusXExplicit = true;
     } else if (arg === "--focus-y" && args[i + 1]) {
       options.focusY = parseFloat(args[++i]);
+      options.focusYExplicit = true;
     } else if (arg === "--blur" && args[i + 1]) {
       options.blur = parseInt(args[++i], 10);
+      options.blurExplicit = true;
     } else if (arg === "--opacity" && args[i + 1]) {
       options.opacity = parseFloat(args[++i]);
+      options.opacityExplicit = true;
     } else if (arg === "--port" && args[i + 1]) {
       options.port = parseInt(args[++i], 10);
+    } else if (arg === "--prism") {
+      options.prism = true;
+      options.prismExplicit = true;
+    } else if (arg === "--no-prism") {
+      options.prism = false;
+      options.prismExplicit = true;
+    } else if (arg === "--perf-mode" && args[i + 1]) {
+      const mode = String(args[++i]).trim().toLowerCase();
+      if (mode === "balanced" || mode === "performance") {
+        options.perfMode = mode;
+        options.perfModeExplicit = true;
+      } else {
+        console.warn(`⚠️ 未知的 --perf-mode 参数 "${mode}"，已自动回退为 "balanced"`);
+      }
+    } else if (arg.startsWith("--perf-mode=")) {
+      const mode = arg.slice("--perf-mode=".length).trim().toLowerCase();
+      if (mode === "balanced" || mode === "performance") {
+        options.perfMode = mode;
+        options.perfModeExplicit = true;
+      } else {
+        console.warn(`⚠️ 未知的 --perf-mode 参数 "${mode}"，已自动回退为 "balanced"`);
+      }
     }
   }
   return options;
 }
 
-// Auto-detect active Antigravity CDP debugging port
+// 自动探测运行中的 Antigravity CDP 调试端口（兼容 Windows / macOS / Linux）
 function detectPort() {
+  const homeDir = process.env.HOME || process.env.USERPROFILE || os.homedir();
   const candidates = [
     process.env.APPDATA ? path.join(process.env.APPDATA, "Antigravity", "DevToolsActivePort") : null,
-    path.join(process.env.HOME || "/Users/mac", "Library/Application Support/Antigravity/DevToolsActivePort"),
-    process.env.HOME ? path.join(process.env.HOME, ".config/Antigravity/DevToolsActivePort") : null
+    homeDir ? path.join(homeDir, "Library", "Application Support", "Antigravity", "DevToolsActivePort") : null,
+    homeDir ? path.join(homeDir, ".config", "Antigravity", "DevToolsActivePort") : null
   ].filter(Boolean);
 
   for (const portFile of candidates) {
     if (fs.existsSync(portFile)) {
       try {
         const content = fs.readFileSync(portFile, "utf8").trim();
-        const lines = content.split("\n");
+        const lines = content.split(/\r?\n/);
         const port = parseInt(lines[0], 10);
         if (port > 0) return port;
       } catch (e) {}
     }
   }
-  return 53735; // default fallback
+  return 53735;
 }
 
-// Fetch open CDP targets
+// 判断 CDP 目标是否为合法的 Antigravity 宿主窗口（排除 devtools / data: 预加载页 / 沙盒页）
+function isEligibleTarget(target) {
+  if (!target || target.type !== "page" || !target.webSocketDebuggerUrl) {
+    return false;
+  }
+  const url = String(target.url || "").trim().toLowerCase();
+  if (!url) return false;
+  const blockedPrefixes = [
+    "devtools://",
+    "data:",
+    "about:",
+    "chrome://",
+    "chrome-extension://",
+    "chrome-devtools://",
+    "blob:",
+    "plugin:",
+    "edge://"
+  ];
+  return !blockedPrefixes.some((prefix) => url.startsWith(prefix));
+}
+
+// 筛选并按宿主优先级排序目标窗口（优先命中 127.0.0.1 / localhost / vscode-file: / app: 与 Antigravity 标题）
+function selectEligiblePages(targets) {
+  if (!Array.isArray(targets)) return [];
+  const score = (target) => {
+    const url = String(target.url || "").toLowerCase();
+    const title = String(target.title || "").toLowerCase();
+    let s = 0;
+    if (
+      url.startsWith("http://127.0.0.1") ||
+      url.startsWith("https://127.0.0.1") ||
+      url.startsWith("http://localhost") ||
+      url.startsWith("https://localhost") ||
+      url.startsWith("vscode-file:") ||
+      url.startsWith("app:") ||
+      url.startsWith("file:")
+    ) {
+      s += 2;
+    }
+    if (title.includes("antigravity")) {
+      s += 1;
+    }
+    return s;
+  };
+  return targets.filter(isEligibleTarget).sort((a, b) => score(b) - score(a));
+}
+
+// 扫描本地 themes/ 目录，提取可用预设主题清单元数据供 Prism 控制面板展示
+function scanLocalThemes() {
+  const themesDir = path.resolve(__dirname, "../themes");
+  if (!fs.existsSync(themesDir)) return [];
+
+  const result = [];
+  try {
+    const entries = fs.readdirSync(themesDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const themeDir = path.join(themesDir, entry.name);
+      const bgPath = path.join(themeDir, "background.jpg");
+      if (!fs.existsSync(bgPath)) continue;
+
+      const metaPath = path.join(themeDir, "theme.json");
+      let meta = {};
+      if (fs.existsSync(metaPath)) {
+        try {
+          meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+        } catch (e) {}
+      }
+      result.push({
+        id: entry.name,
+        name: meta.name || entry.name,
+        tagline: meta.tagline || "",
+        focusX: meta.art?.focusX ?? 0.5,
+        focusY: meta.art?.focusY ?? 0.5
+      });
+    }
+  } catch (e) {}
+  return result;
+}
+
+// 读取新版高性能中文汉化引擎脚本（含短路剪枝与 RAF 批处理）
+function readZhTranslatorScript() {
+  const zhScriptPath = path.join(__dirname, "zh_translator.js");
+  if (!fs.existsSync(zhScriptPath)) return null;
+  try {
+    return fs.readFileSync(zhScriptPath, "utf8");
+  } catch (e) {
+    return null;
+  }
+}
+
+// 获取当前打开的 CDP 目标列表
 async function getTargets(port) {
   return new Promise((resolve, reject) => {
-    http.get(`http://127.0.0.1:${port}/json/list`, (res) => {
+    const req = http.get(`http://127.0.0.1:${port}/json/list`, (res) => {
       let data = "";
       res.on("data", (chunk) => data += chunk);
       res.on("end", () => {
@@ -102,47 +234,79 @@ async function getTargets(port) {
           reject(e);
         }
       });
-    }).on("error", reject);
+    });
+    req.on("error", reject);
+    req.setTimeout(3000, () => {
+      req.destroy();
+      reject(new Error("获取 CDP 目标超时"));
+    });
   });
 }
 
-// Evaluate JavaScript inside the target page via CDP
-async function evalInPage(wsUrl, code) {
+// 通过 CDP 在目标页面内执行 JavaScript 并返回序列化结果
+async function evalInPage(wsUrl, code, timeoutMs = 10000) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(wsUrl);
+    let settled = false;
     let id = 1;
 
+    const finish = (err, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { ws.close(); } catch (e) {}
+      if (err) reject(err);
+      else resolve(value);
+    };
+
+    const timer = setTimeout(() => {
+      finish(new Error(`CDP 执行超时 (${timeoutMs}ms)`));
+    }, timeoutMs);
+
     const onOpen = () => {
-      ws.send(JSON.stringify({
-        id: id++,
-        method: "Runtime.evaluate",
-        params: {
-          expression: code,
-          returnByValue: true,
-          awaitPromise: true
-        }
-      }));
+      try {
+        ws.send(JSON.stringify({
+          id: id++,
+          method: "Runtime.evaluate",
+          params: {
+            expression: code,
+            returnByValue: true,
+            awaitPromise: true
+          }
+        }));
+      } catch (err) {
+        finish(err);
+      }
     };
 
     const onMessage = (eventOrData) => {
-      const data = eventOrData?.data !== undefined ? eventOrData.data : eventOrData;
-      const msg = JSON.parse(data.toString());
-      if (msg.id === 1) {
-        try { ws.close(); } catch (e) {}
-        if (msg.error) reject(msg.error);
-        else resolve(msg.result?.result?.value);
+      try {
+        const data = eventOrData?.data !== undefined ? eventOrData.data : eventOrData;
+        const msg = JSON.parse(data.toString());
+        if (msg.id === 1) {
+          if (msg.error) {
+            finish(new Error(msg.error.message || JSON.stringify(msg.error)));
+          } else if (msg.result?.exceptionDetails) {
+            const desc = msg.result.exceptionDetails.exception?.description || msg.result.exceptionDetails.text || "页面脚本执行异常";
+            finish(new Error(desc));
+          } else {
+            finish(null, msg.result?.result?.value);
+          }
+        }
+      } catch (err) {
+        finish(err);
       }
     };
 
     const onError = (err) => {
-      reject(err);
+      finish(err instanceof Error ? err : new Error("WebSocket 连接失败"));
     };
 
-    if (typeof ws.on === 'function') {
+    if (typeof ws.on === "function") {
       ws.on("open", onOpen);
       ws.on("message", onMessage);
       ws.on("error", onError);
-    } else if (typeof ws.addEventListener === 'function') {
+    } else if (typeof ws.addEventListener === "function") {
       ws.addEventListener("open", onOpen);
       ws.addEventListener("message", onMessage);
       ws.addEventListener("error", onError);
@@ -204,6 +368,16 @@ function generateCss({ bgDataUri, focusX, focusY, blur, opacity }) {
     perspective: 1000px !important;
     will-change: transform !important;
     contain: strict !important;
+  }
+
+  /* 1.1 壁纸压暗暗幕层：供 Prism 控制面板滑块零重排实时调节背景明暗 */
+  #antigravity-dream-skin-bg::after {
+    content: "" !important;
+    position: absolute !important;
+    inset: 0 !important;
+    pointer-events: none !important;
+    background: rgba(10, 8, 16, var(--antigravity-skin-scrim, 0)) !important;
+    transition: background-color 160ms ease !important;
   }
 
   /* 2. 全局底色透明化：中间主工作区 100% 纯净透亮，无弹出时直现高清壁纸 */
@@ -584,17 +758,19 @@ function generateCss({ bgDataUri, focusX, focusY, blur, opacity }) {
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
     transform: translate3d(0, 0, 0) !important;
   }
-  pre code, pre div, pre span {
+  pre code,
+  pre div:not([data-ag-prism-code-sticky="1"]):not([data-antigravity-prism-owned="1"]),
+  pre span:not([data-antigravity-prism-owned="1"]) {
     background: transparent !important;
     background-color: transparent !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
 
-  /* 9. 聊天区 Hover 纯净化：无背景杂色，无边框厚度挤压 */
-  div[class*="mx-auto w-full"] *:hover,
-  div[class*="md-table-bleed"] *:hover,
-  div[class*="group/user-input-step"] *:hover,
+  /* 9. 聊天区 Hover 纯净化：无背景杂色，无边框厚度挤压（排除 Prism 自建控件与代码块吸顶顶栏） */
+  div[class*="mx-auto w-full"] *:not([data-antigravity-prism-owned="1"]):not([data-ag-prism-code-sticky="1"]):hover,
+  div[class*="md-table-bleed"] *:not([data-antigravity-prism-owned="1"]):not([data-ag-prism-code-sticky="1"]):hover,
+  div[class*="group/user-input-step"] *:not([data-antigravity-prism-owned="1"]):hover,
   button.group.flex.items-center.gap-1:hover,
   button[data-testid="thinking-collapsible-trigger"]:hover,
   button[data-testid="worked-for-collapsible"]:hover,
@@ -908,16 +1084,16 @@ function generateCss({ bgDataUri, focusX, focusY, blur, opacity }) {
     -webkit-backdrop-filter: blur(8px) !important;
   }
 
-  html body [role="dialog"],
-  html body [aria-modal="true"],
-  html body div[role="dialog"][class*="overflow-hidden"],
-  html body div[aria-modal="true"][class*="overflow-hidden"],
-  html body div[role="dialog"].bg-background,
-  html body div[aria-modal="true"].bg-background,
+  html body [role="dialog"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *),
+  html body [aria-modal="true"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *),
+  html body div[role="dialog"][class*="overflow-hidden"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *),
+  html body div[aria-modal="true"][class*="overflow-hidden"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *),
+  html body div[role="dialog"].bg-background:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *),
+  html body div[aria-modal="true"].bg-background:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *),
   html body .settings-modal-container,
   html body div[class*="settings-modal-container"],
   html body div[class*="modal-container"],
-  html body div[class*="fixed"][class*="inset-0"] > div[class*="overflow-hidden"][class*="rounded-"] {
+  html body div[class*="fixed"][class*="inset-0"] > div[class*="overflow-hidden"][class*="rounded-"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) {
     background: rgba(18, 15, 24, 0.92) !important;
     background-color: rgba(18, 15, 24, 0.92) !important;
     backdrop-filter: blur(32px) saturate(140%) !important;
@@ -928,41 +1104,41 @@ function generateCss({ bgDataUri, focusX, focusY, blur, opacity }) {
   }
 
   /* 设置弹窗内部左侧导航与分割线：清晰分区层次 */
-  html body [role="dialog"] div[class*="bg-sidebar"],
-  html body [role="dialog"] div[class*="border-r"],
-  html body [aria-modal="true"] div[class*="border-r"],
-  html body div[class*="fixed"][class*="inset-0"] > div[class*="overflow-hidden"][class*="rounded-"] div[class*="border-r"] {
+  html body [role="dialog"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) div[class*="bg-sidebar"],
+  html body [role="dialog"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) div[class*="border-r"],
+  html body [aria-modal="true"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) div[class*="border-r"],
+  html body div[class*="fixed"][class*="inset-0"] > div[class*="overflow-hidden"][class*="rounded-"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) div[class*="border-r"] {
     background: rgba(12, 10, 18, 0.55) !important;
     background-color: rgba(12, 10, 18, 0.55) !important;
     border-color: rgba(255, 222, 190, 0.18) !important;
   }
 
-  html body [role="dialog"] *,
-  html body [aria-modal="true"] * {
+  html body [role="dialog"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) *,
+  html body [aria-modal="true"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) * {
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.60) !important;
   }
 
-  html body [role="dialog"] button,
-  html body [role="dialog"] [role="button"],
-  html body [role="dialog"] select,
-  html body [role="dialog"] input,
-  html body [aria-modal="true"] button,
-  html body [aria-modal="true"] select,
-  html body [aria-modal="true"] input {
+  html body [role="dialog"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) button,
+  html body [role="dialog"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) [role="button"],
+  html body [role="dialog"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) select,
+  html body [role="dialog"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) input,
+  html body [aria-modal="true"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) button,
+  html body [aria-modal="true"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) select,
+  html body [aria-modal="true"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) input {
     color: #ffffff !important;
   }
 
-  /* 下拉菜单、浮层、Popover、以及 HoverCard / Tooltip */
-  [role="tooltip"],
+  /* 下拉菜单、浮层、Popover、以及 HoverCard / Tooltip（严格排除 Prism 浮层） */
+  [role="tooltip"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *),
   [data-radix-tooltip-content],
   [data-radix-hover-card-content],
   [data-radix-popper-content-wrapper] > div,
-  [role="menu"],
-  [role="listbox"],
+  [role="menu"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *),
+  [role="listbox"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *),
   [data-radix-menu-content],
   [data-radix-select-content],
-  div[class*="popover"],
-  div[class*="dropdown"] {
+  div[class*="popover"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *),
+  div[class*="dropdown"]:not([data-antigravity-prism-owned="1"]):not(#antigravity-prism-root *) {
     background: rgba(24, 18, 30, 0.88) !important;
     background-color: rgba(24, 18, 30, 0.88) !important;
     backdrop-filter: blur(28px) saturate(140%) !important;
@@ -993,14 +1169,16 @@ function generateCss({ bgDataUri, focusX, focusY, blur, opacity }) {
 async function main() {
   const options = parseArgs();
 
-  // 1. Resolve theme or image
+  // 1. 解析主题或自定义壁纸参数
   let bgBase64 = "";
   let themeName = options.name;
   let tagline = options.tagline;
   let focusX = options.focusX;
   let focusY = options.focusY;
+  let prismEnabled = options.prism;
+  let perfMode = options.perfMode;
 
-  // 若未指定主题或图片，优先尝试读取已激活的主题配置
+  // 若未指定主题或图片，优先尝试读取已激活的主题配置（含 Prism 开关与性能模式）
   const activeThemePath = path.join(__dirname, "../active_theme.json");
   if (!options.theme && !options.image && fs.existsSync(activeThemePath)) {
     try {
@@ -1010,10 +1188,16 @@ async function main() {
         if (activeMeta.image) options.image = activeMeta.image;
         if (activeMeta.name) themeName = activeMeta.name;
         if (activeMeta.tagline) tagline = activeMeta.tagline;
-        if (activeMeta.focusX != null) focusX = activeMeta.focusX;
-        if (activeMeta.focusY != null) focusY = activeMeta.focusY;
-        if (activeMeta.blur != null && options.blur === 16) options.blur = activeMeta.blur;
-        if (activeMeta.opacity != null && options.opacity === 0.18) options.opacity = activeMeta.opacity;
+        if (activeMeta.focusX != null && !options.focusXExplicit) focusX = activeMeta.focusX;
+        if (activeMeta.focusY != null && !options.focusYExplicit) focusY = activeMeta.focusY;
+        if (activeMeta.blur != null && !options.blurExplicit) options.blur = activeMeta.blur;
+        if (activeMeta.opacity != null && !options.opacityExplicit) options.opacity = activeMeta.opacity;
+        if (!options.prismExplicit && typeof activeMeta.prism?.enabled === "boolean") {
+          prismEnabled = activeMeta.prism.enabled;
+        }
+        if (!options.perfModeExplicit && (activeMeta.prism?.perfMode === "balanced" || activeMeta.prism?.perfMode === "performance")) {
+          perfMode = activeMeta.prism.perfMode;
+        }
       }
     } catch (e) {}
   }
@@ -1033,8 +1217,8 @@ async function main() {
     const meta = fs.existsSync(themeJsonPath) ? JSON.parse(fs.readFileSync(themeJsonPath, "utf8")) : {};
     themeName = meta.name || options.theme;
     tagline = meta.tagline || tagline;
-    focusX = meta.art?.focusX ?? focusX;
-    focusY = meta.art?.focusY ?? focusY;
+    if (!options.focusXExplicit) focusX = meta.art?.focusX ?? focusX;
+    if (!options.focusYExplicit) focusY = meta.art?.focusY ?? focusY;
     bgBase64 = fs.readFileSync(bgPath).toString("base64");
   } else if (options.image) {
     const imgPath = path.resolve(options.image);
@@ -1044,14 +1228,15 @@ async function main() {
     }
     bgBase64 = fs.readFileSync(imgPath).toString("base64");
   } else {
-    // Default fallback to arina-hashimoto
+    // 默认回退到 arina-hashimoto 预设主题
     const defaultDir = path.resolve(__dirname, "../themes/arina-hashimoto");
     if (fs.existsSync(defaultDir)) {
       const meta = JSON.parse(fs.readFileSync(path.join(defaultDir, "theme.json"), "utf8"));
+      options.theme = "arina-hashimoto";
       themeName = meta.name;
       tagline = meta.tagline;
-      focusX = meta.art?.focusX ?? 0.72;
-      focusY = meta.art?.focusY ?? 0.45;
+      if (!options.focusXExplicit) focusX = meta.art?.focusX ?? 0.72;
+      if (!options.focusYExplicit) focusY = meta.art?.focusY ?? 0.45;
       bgBase64 = fs.readFileSync(path.join(defaultDir, "background.jpg")).toString("base64");
     } else {
       console.error("❌ 请通过 --theme 或 --image 参数指定换肤壁纸");
@@ -1068,7 +1253,41 @@ async function main() {
     opacity: options.opacity
   });
 
-  // 2. Connect to CDP
+  // 扫描本地预设主题清单，组装 Prism 光学套件配置
+  const localThemes = scanLocalThemes();
+  const prismConfig = {
+    enabled: prismEnabled,
+    perfMode,
+    perfModeExplicit: Boolean(options.perfModeExplicit),
+    codeFoldMinLines: 48,
+    features: {
+      codeFold: true,
+      outlineNav: true,
+      contextMenu: true,
+      streamInk: true,
+      smoothCaret: true,
+      controlPanel: true,
+      motion: true
+    },
+    theme: {
+      id: options.theme || "custom",
+      name: themeName,
+      tagline,
+      accentColor: "#f59e0b",
+      warmBorder: "rgba(255, 222, 190, 0.24)",
+      hoverGlass: "rgba(255, 215, 175, 0.18)",
+      scrimOpacity: 0,
+      opacity: options.opacity
+    },
+    themes: localThemes
+  };
+
+  const zhTranslatorCode = readZhTranslatorScript();
+  const prismScriptCode = prismEnabled
+    ? buildPrismInjectScript(prismConfig)
+    : buildPrismCleanupScript();
+
+  // 2. 连接 CDP 并筛选合法宿主交互窗口
   const port = options.port || detectPort();
   console.log(`📡 正在探测 Antigravity CDP 调试端口: ${port}...`);
 
@@ -1080,288 +1299,88 @@ async function main() {
     process.exit(1);
   }
 
-  const pages = targets.filter(t => t.type === "page" && t.webSocketDebuggerUrl && !t.url?.startsWith("devtools://"));
+  const pages = selectEligiblePages(targets);
   if (pages.length === 0) {
-    console.error(`❌ 端口 ${port} 上未找到 Antigravity 交互页面。`);
+    console.error(`❌ 端口 ${port} 上未找到合法的 Antigravity 交互窗口。`);
     process.exit(1);
   }
 
-  // 3. Inject skin into all valid window pages
+  // 3. 向全部合法窗口注入毛玻璃皮肤、新版剪枝汉化与 Prism 核心引擎
   const payload = JSON.stringify({ css, themeName, tagline });
   let injectedCount = 0;
+  let prismMountedCount = 0;
 
   for (const page of pages) {
     try {
       console.log(`🎯 命中交互窗口:「${page.title || page.url}」`);
       const res = await evalInPage(page.webSocketDebuggerUrl, `(() => {
         const data = ${payload};
-        
+
         if (!document.body || !document.head) {
           return { success: false, notReady: true };
         }
 
-        // Clean up lingering inline styles on chat containers
+        // 清理聊天容器上的历史内联样式
         const chatContainers = document.querySelectorAll('div[class*="mx-auto"], div[class*="md-table-bleed"] > div');
         chatContainers.forEach(el => {
           if (el.getAttribute("style")) el.removeAttribute("style");
         });
 
-        // 1. Remove old skin & test styles
-        const oldStyle = document.getElementById("antigravity-dream-skin-style");
-        if (oldStyle) oldStyle.remove();
-        const patchShell = document.getElementById("patch-shell-canvas");
-        if (patchShell) patchShell.remove();
-        const testStyle = document.getElementById("test-fix-style");
-        if (testStyle) testStyle.remove();
-        const testShield = document.getElementById("test-sticky-shield");
-        if (testShield) testShield.remove();
-        const cleanSticky = document.getElementById("clean-sticky-style");
-        if (cleanSticky) cleanSticky.remove();
-        const oldBg = document.getElementById("antigravity-dream-skin-bg");
-        if (oldBg) oldBg.remove();
-        const oldWm = document.getElementById("dream-skin-watermark");
-        if (oldWm) oldWm.remove();
+        // 1. 移除旧版皮肤与历史测试样式节点
+        const staleIds = [
+          "antigravity-dream-skin-style",
+          "patch-shell-canvas",
+          "test-fix-style",
+          "test-sticky-shield",
+          "clean-sticky-style",
+          "antigravity-dream-skin-bg",
+          "dream-skin-watermark"
+        ];
+        for (const id of staleIds) {
+          const node = document.getElementById(id);
+          if (node) node.remove();
+        }
 
-        // 2. Inject Background
+        // 2. 注入独立合成层全景壁纸
         const bgDiv = document.createElement("div");
         bgDiv.id = "antigravity-dream-skin-bg";
         document.body.prepend(bgDiv);
 
-        // 3. Inject CSS
+        // 3. 注入暖金单层毛玻璃样式表
         const styleEl = document.createElement("style");
         styleEl.id = "antigravity-dream-skin-style";
         styleEl.textContent = data.css;
         document.head.appendChild(styleEl);
 
-        // 4. Inject Chinese Localization Engine (Antigravity 2.0 中文汉化挂载)
-        if (!window.__antigravity_zh_installed) {
-          window.__antigravity_zh_installed = true;
-          const zhDict = {
-            "Interface Layout": "界面布局模式",
-            "Knowledge Work": "知识工作模式",
-            "Simplified interface for research, writing, and everyday tasks.": "适用于资料调研、文字写作与日常事务的轻量简约界面。",
-            "Software Engineering": "软件工程模式",
-            "Full interface for coding, developer tools, and managing agents.": "包含代码编写、开发者工具链与智能体协同管理的完整专业界面。",
-            "Enable Sounds for Agent": "启用智能体提示音",
-            "Play a sound when your action is needed or the agent finishes.": "当需要您确认操作或智能体完成任务时播放提示音。",
-            "Volume": "提示声音量",
-            "Set the volume of agent sounds.": "设置智能体提示音的音量大小。",
-            "Sound": "声音提示",
-            "Built-in Browser": "内置浏览器",
-            "Open Links In": "网页链接打开方式",
-            "打开 Links In": "网页链接打开方式",
-            "Choose where links open by default when clicked.": "设置在对话中点击网页链接时的默认打开方式。",
-            "External Browser": "外部默认浏览器",
-            "Download Location": "下载存储位置",
-            "Folder where files downloaded in the built-in browser are saved.": "内置浏览器中下载文件时默认保存的本地文件夹。",
-            "Browsing History": "浏览历史记录",
-            "Clear visited URLs and autocomplete suggestions from the built-in browser.": "清理内置浏览器中访问过的网址记录与输入建议。",
-            "Enable Notifications for Agent": "启用智能体桌面通知",
-            "Show system notifications when your action is needed or the agent finishes.": "当需要您确认操作或智能体完成任务时，显示系统桌面通知。",
-            "Browser Subagent": "浏览器子智能体",
-            "Browser 子智能体": "浏览器子智能体",
-            "Configure built-in browser, link opening, and browser subagent preferences.": "配置内置浏览器、外部链接打开策略以及浏览器子智能体偏好。",
-            "Configure allowed and denied URLs for the browser subagent (invoked with /browser). Requires": "配置浏览器子智能体（通过 /browser 唤起）允许和禁止访问的网址规则。需要",
-            "Remote Agents Data": "远程智能体数据",
-            "远程智能体 Data": "远程智能体数据",
-            "Delete All Remote Agents Data": "清除所有远程智能体数据",
-            "Permanently delete your remote conversations, projects, scheduled tasks, connected plugins and settings. Data in the desktop app and your Google account are not affected.": "永久删除您的远程会话、项目、定时任务、已连接插件与云端设置。桌面应用本地数据和您的 Google 账户不受影响。",
-            "Delete All Data": "清除全部数据",
-            "删除 All Data": "清除全部数据",
-            "Show All": "显示全部",
-            "显示 All": "显示全部",
-            "Give Feedback": "意见与反馈",
-            "Voice mode": "语音交互模式",
-            "Voice Mode": "语音交互模式",
-            "Voice engine": "语音生成引擎",
-            "The voice used in Voice mode. Powered by Gemini Live.": "语音交互模式使用的播报音色，由 Gemini Live 驱动。",
-            "Input device for voice mode and dictation.": "语音模式和听写输入的音频采集麦克风。",
-            "How loud Antigravity's voice is.": "Antigravity 语音播放的声音响度。",
-            "Microphone": "麦克风设备",
-            "Whatever the voice-engine-addr flag serves you.": "基于 voice-engine-addr 参数所连接的服务。",
-            "Default (Mendel)": "默认音色 (Mendel)",
-            "Mute Voice Mic": "静音语音麦克风",
-            "Mute Voice Speaker": "静音语音扬声器",
-            "Conversation Steps": "对话执行步骤",
-            "Choose how much detail is shown during a conversation.": "设置对话过程中呈现执行细节的详略程度。",
-            "Verbose": "详细输出模式",
-            "Contrast": "对比度",
-            "Strong": "高对比度",
-            "Font": "界面字体",
-            "Loading workspace customizations...": "正在加载工作区定制项...",
-            "Loading 工作区 customizations...": "正在加载工作区定制项...",
-            "No token data available.": "暂无 Token 消耗数据。",
-            "A label for this computer when you connect from another device. Changing it reconnects.": "从其他设备连接时的本地计算机标识名称。更改名称将重新建立连接。",
-            "远程控制 Issue": "远程控制问题",
-            "Reopen Closed Tab": "重新打开已关闭标签页",
-            "Move Conversation Up": "将当前会话上移",
-            "Move Conversation Down": "将当前会话下移",
-            "Previous Side Panel Tab": "切换至上一个侧边栏面板",
-            "Next Side Panel Tab": "切换至下一个侧边栏面板",
-            "Archive This Conversation": "归档当前会话",
-            "Toggle Side Panel": "展开/折叠侧边栏面板",
-            "Toggle Maximize Side Panel": "最大化/恢复侧边栏面板",
-            "Toggle Overview Panel": "展开/折叠概览面板",
-            "Developer-only tools. These settings do not affect other users.": "仅限开发者使用的调试工具。这些设置项不会影响其他常规配置。",
-            "This Computer": "本地计算机",
-            "Artifact Review Policy": "工件审核策略",
-            "计划审核 Policy": "工件审核策略",
-            "Controls permissions for remote conversations.": "控制远程协同会话的操作权限。",
-            "Configure what the agent can do in local and remote conversations.": "配置智能体在本地与远程会话中的操作执行权限。",
-            "New Conversation": "新建会话",
-            "Conversation History": "历史会话",
-            "Conversations": "会话列表",
-            "Automations": "自动化任务",
-            "Scheduled Tasks": "定时与后台任务",
-            "Customizations": "定制与技能",
-            "Projects": "项目工作区",
-            "Settings": "系统设置",
-            "Feedback": "意见反馈",
-            "Documentation": "官方文档",
-            "Help": "帮助中心",
-            "Sign Out": "退出登录",
-            "Account": "用户账户",
-            "Overview": "概览",
-            "Files": "文件变动",
-            "Terminal": "终端控制台",
-            "Plugins": "插件中心",
-            "Background Tasks": "后台任务",
-            "Subagents": "子智能体",
-            "Artifacts": "生成工件",
-            "Changes": "代码更改",
-            "Review": "审查评审",
-            "Load older messages": "加载历史对话记录",
-            "Conversation Log": "完整会话日志",
-            "Export": "导出记录",
-            "Share": "分享会话",
-            "Delete": "删除会话",
-            "Rename": "重命名",
-            "High": "深度思考",
-            "Turbo": "极速响应",
-            "Fast": "快速模式",
-            "Thinking": "思考分析中",
-            "Model Selection": "切换大模型",
-            "Proceed": "继续执行",
-            "Cancel": "取消操作",
-            "Stop": "终止执行",
-            "Run": "立即运行",
-            "Reject": "拒绝更改",
-            "Accept": "接受更改",
-            "Accept All": "全部接受",
-            "Discard": "丢弃更改",
-            "Working": "处理中",
-            "Completed": "已完成",
-            "Failed": "失败",
-            "Running": "正在运行",
-            "Paused": "已暂停",
-            "Finished": "执行完毕",
-            "General": "通用偏好",
-            "Appearance": "界面外观",
-            "Theme": "主题颜色",
-            "Dark": "深色暗夜",
-            "Light": "浅色明亮",
-            "System": "跟随系统",
-            "Model": "模型架构",
-            "Permissions": "安全与权限",
-            "Strict Mode": "严格安全模式",
-            "Terminal Sandbox": "终端沙盒隔离",
-            "Browser Tools": "浏览器自动化工具",
-            "Auto-Continue": "长回复自动继续",
-            "Sounds": "提示音效",
-            "Keyboard Shortcuts": "快捷键配置",
-            "About": "关于软件",
-            "Version": "客户端版本",
-            "Check for Updates": "检查新版本"
-          };
-          const zhPlaceholders = {
-            "Ask anything, @ to mention, / for actions": "随时提问，输入 @ 引用上下文，/ 调用快捷指令",
-            "Search conversations...": "搜索历史会话...",
-            "Search...": "搜索...",
-            "Type a message...": "输入消息...",
-            "Filter...": "筛选..."
-          };
-
-          function translateNode(node) {
-            if (node.nodeType === Node.TEXT_NODE) {
-              const val = node.nodeValue;
-              if (!val) return;
-              const trimmed = val.trim();
-              if (trimmed === '浏览器子智能体' && node.parentElement && node.parentElement.tagName === 'SPAN' && node.parentElement.classList.contains('whitespace-pre-wrap')) {
-                node.nodeValue = '配置浏览器子智能体（通过 /browser 唤起）允许和禁止访问的网址规则。需要运行 ';
-                return;
-              }
-              if (zhDict[trimmed]) {
-                node.nodeValue = val.replace(trimmed, zhDict[trimmed]);
-              } else if (/^(?:打开\s*)?Links\s*In$/i.test(trimmed)) {
-                node.nodeValue = val.replace(trimmed, "网页链接打开方式");
-              } else if (/^(?:显示\s*)?All$/i.test(trimmed)) {
-                node.nodeValue = val.replace(trimmed, "显示全部");
-              } else if (/^(?:远程智能体\s*)?Data$/i.test(trimmed)) {
-                node.nodeValue = val.replace(trimmed, "远程智能体数据");
-              } else if (/^(?:删除\s*)?All\s*Data$/i.test(trimmed)) {
-                node.nodeValue = val.replace(trimmed, "清除全部数据");
-              } else if (/^(?:计划审核\s*)?Policy$/i.test(trimmed)) {
-                node.nodeValue = val.replace(trimmed, "工件审核策略");
-              } else if (/^Type$/i.test(trimmed)) {
-                node.nodeValue = val.replace(trimmed, "输入");
-              } else if (/^(?:and\s+choose|and\s+选择)$/i.test(trimmed)) {
-                node.nodeValue = val.replace(trimmed, "并选择");
-              } else if (/^to have the agent generate a plan\.?$/i.test(trimmed)) {
-                node.nodeValue = val.replace(trimmed, "让智能体为您生成执行计划。");
-              } else if (/^Configure allowed and denied URLs for the browser subagent/i.test(trimmed)) {
-                node.nodeValue = val.replace(trimmed, "配置浏览器子智能体（通过 /browser 唤起）允许和禁止访问的网址规则。需要运行");
-              } else if (trimmed.startsWith("Worked for ")) {
-                node.nodeValue = val.replace("Worked for ", "用时 ").replace("s", "秒").replace("m", "分");
-              } else if (trimmed.startsWith("Thought for ")) {
-                node.nodeValue = val.replace("Thought for ", "思考 ").replace("s", "秒").replace("m", "分");
-              }
-              return;
-            }
-            if (node.nodeType === Node.ELEMENT_NODE) {
-              if (node.placeholder && zhPlaceholders[node.placeholder]) {
-                node.placeholder = zhPlaceholders[node.placeholder];
-              }
-              const phAttr = node.getAttribute && node.getAttribute("data-placeholder");
-              if (phAttr && zhPlaceholders[phAttr]) {
-                node.setAttribute("data-placeholder", zhPlaceholders[phAttr]);
-              }
-              if (node.title && zhDict[node.title.trim()]) {
-                node.title = zhDict[node.title.trim()];
-              }
-              const aria = node.getAttribute && node.getAttribute("aria-label");
-              if (aria && zhDict[aria.trim()]) {
-                node.setAttribute("aria-label", zhDict[aria.trim()]);
-              }
-              const tag = node.tagName?.toLowerCase();
-              if (tag === 'script' || tag === 'style' || tag === 'textarea' || tag === 'code' || tag === 'pre') return;
-              for (let child = node.firstChild; child; child = child.nextSibling) {
-                translateNode(child);
-              }
-            }
-          }
-
-          translateNode(document.body);
-          const obs = new MutationObserver((mutations) => {
-            for (const m of mutations) {
-              if (m.type === 'childList') {
-                m.addedNodes.forEach(node => translateNode(node));
-              } else if (m.type === 'characterData') {
-                translateNode(m.target);
-              }
-            }
-          });
-          obs.observe(document.body, { childList: true, subtree: true, characterData: true });
-        }
-
         return {
           success: true,
           bg: Boolean(document.getElementById("antigravity-dream-skin-bg")),
-          style: Boolean(document.getElementById("antigravity-dream-skin-style"))
+          style: Boolean(document.getElementById("antigravity-dream-skin-style")),
+          hasZh: Boolean(document.getElementById("antigravity-zh-localization-marker"))
         };
       })()`);
 
       if (res && res.success) {
         injectedCount++;
+
+        // 4. 挂载新版带短路剪枝与 RAF 批处理的中文汉化引擎（替代旧版全页未剪枝 observer）
+        if (!res.hasZh && zhTranslatorCode) {
+          try {
+            await evalInPage(page.webSocketDebuggerUrl, zhTranslatorCode);
+          } catch (zhErr) {
+            console.warn(`⚠️ 窗口「${page.title}」汉化引擎挂载跳过:`, zhErr.message);
+          }
+        }
+
+        // 5. 按开关热注入或无损卸载 Obsidian Prism 核心套件
+        try {
+          const prismRes = await evalInPage(page.webSocketDebuggerUrl, prismScriptCode);
+          if (prismEnabled && prismRes && prismRes.success) {
+            prismMountedCount++;
+          }
+        } catch (prismErr) {
+          console.warn(`⚠️ 窗口「${page.title}」Prism 套件处理异常:`, prismErr.message);
+        }
       }
     } catch (e) {
       console.error(`⚠️ 窗口「${page.title}」注入跳过:`, e.message);
@@ -1369,8 +1388,12 @@ async function main() {
   }
 
   if (injectedCount > 0) {
-    console.log(`✨ 换肤成功！已注入主题:【${themeName}】（标语: ${tagline}）`);
-    // 持久化当前激活的主题配置，供后台守护进程开机/重启自动注入
+    const prismSummary = prismEnabled
+      ? `Prism v${PRISM_ENGINE_VERSION} 已启用（模式: ${perfMode}，命中 ${prismMountedCount}/${injectedCount} 窗口）`
+      : "Prism 已禁用并清理";
+    console.log(`✨ 换肤成功！已注入主题:【${themeName}】（标语: ${tagline}）| ${prismSummary}`);
+
+    // 持久化当前激活的主题与 Prism 配置，供后台守护进程开机/重启自动保真
     const activeThemePath = path.join(__dirname, "../active_theme.json");
     try {
       fs.writeFileSync(activeThemePath, JSON.stringify({
@@ -1382,12 +1405,17 @@ async function main() {
         focusY,
         blur: options.blur,
         opacity: options.opacity,
+        prism: {
+          enabled: prismEnabled,
+          perfMode
+        },
         enabled: true,
         updatedAt: new Date().toISOString()
       }, null, 2));
     } catch (e) {}
   } else {
     console.error("❌ 注入失败，页面可能正在加载中。");
+    process.exitCode = 1;
   }
 }
 

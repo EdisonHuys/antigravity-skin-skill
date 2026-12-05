@@ -1,24 +1,30 @@
-# Antigravity Skin Skill (反重力换肤技能)
+# Antigravity Skin Skill (反重力换肤与 Obsidian Prism 增强技能)
 
-> 专为 **Google Antigravity 2.0 桌面端** 定制的轻量级全景壁纸与毛玻璃换肤技能。基于 Chrome DevTools Protocol (CDP) 无损热注入，免编译、免重启，随心定制，支持一键秒级还原官方原生外观。
+> 专为 **Google Antigravity 2.0 桌面端** 定制的高性能全景壁纸、单层暖金毛玻璃换肤与 **Obsidian Prism 光学工作台增强**技能。基于 Chrome DevTools Protocol (CDP) 无损热注入，免编译、免重启、零 Sidecar，支持 Windows / macOS 常驻守护与一键秒级还原官方原生外观。
 
 ---
 
 ## ✨ 核心特性
 
-- 🌸 **全景沉浸壁纸**：支持国风仙侠、二次元、真人唯美胶片等任意壁纸，自动优化人像焦点排布（支持 16:9 黄金靠右布局）。
-- 🪟 **单层轻透磨砂毛玻璃**：与 Antigravity 左侧边栏同源质感，高透光磨砂（`blur(16px~20px)`），彻底根治多层嵌套变黑（Compound Alpha），通透清爽。
-- 💎 **独立悬浮毛玻璃胶囊吸顶（Floating Glass Capsule）**：用户提问卡片优雅独立悬浮吸顶，彻底消除横跨全屏的生硬通栏切条（`md-sticky-message-bleed` 100% 透明），充裕 24px 呼吸间距，杜绝文字下压截断与上穿漏字。
-- 🔓 **解除原生长文本遮罩截断**：彻底移除客户端自带的 `max-h-[10vh]` 截断与 `mask-image` 渐变灰雾，用户长提问与带图消息完整清晰透出。
-- 🎯 **聊天流严格居中与抗抖动留白**：主阅读流维持 `896px` 黄金中心轴线，视口双重 padding 冲突消除，AI 生成过程零闪烁零拉扯。
-- ⌨️ **斜杠命令菜单独立聚焦**：输入框触发的快捷指令与技能菜单配置深色高斯聚焦（`blur(28px)`），告别无底色导致的与工作区文字“叠罗汉”。
-- 💡 **高辨识度选项视觉**：
-  - **未选中态**：深透黑曜磨砂质感 + 1px 内嵌精细边框。
-  - **悬停态（Hover）**：无抖动零挤压微透粉/金光，盒模型尺寸恒定。
-  - **选中态（Selected）**：明艳霓虹发光光晕（`0 0 24px`）+ 左侧专属高亮指示条 + 纯白立体加粗文字，一眼定睛。
-- 🧹 **纯净去水印**：彻底去除遮挡画面的微水印与杂色提示。
-- 🔄 **开机常驻守护**：支持一键安装系统级守护进程，软件热更、窗口重开自动保真。
-- ⏪ **一键无损还原**：随时秒级卸载注入样式与壁纸，无损恢复官方原生界面。
+### 🎨 轻量毛玻璃换肤与中文汉化
+- 🌸 **全景沉浸壁纸**：支持国风仙侠、日系实景、真人唯美胶片等预设主题与任意自定义本地图片，内置壁纸压暗暗幕层（`--antigravity-skin-scrim`）实时微调明暗。
+- 🪟 **高性能单层轻透玻璃**：彻底根治多层嵌套变黑（Compound Alpha），流式回复区、代码块与吸顶气泡全面零 `backdrop-filter`，彻底消除打字重绘掉帧。
+- 💎 **独立悬浮毛玻璃胶囊吸顶（Floating Glass Capsule）**：用户提问卡片优雅独立悬浮吸顶，外层通栏 100% 透明不切割壁纸，充裕 `24px` 呼吸间距杜绝文字下压截断。
+- 🔒 **弹窗与斜杠菜单深色磨砂隔离**：系统设置弹窗与 `/` 斜杠指令浮层独立深暖紫磨砂隔离，彻底避免与底层聊天正文重叠穿透。
+- 🔓 **解除原生长文本遮罩截断**：移除客户端自带的 `max-h-[10vh]` 截断与 `mask-image` 渐变灰雾，维持 `896px` 居中阅读流与零闪烁滚动留白。
+- 🌐 **高性能剪枝中文汉化**：集成 `zh_translator.js` 纳秒级动态流短路剪枝与 RAF 批处理，并自动跳过 Prism 自建 DOM，零主线程阻塞。
+
+### 🔮 Obsidian Prism 工作台增强套件（高性能零 Sidecar）
+- 📚 **代码块吸顶顶栏 + 长代码块手动折叠**：对 `>= 48` 行代码块挂出「折叠 / 展开」胶囊按钮（流式末尾自动避让，折叠时自动补偿滚动位置防跳动）。
+- 🧭 **会话大纲浮层 + 一键收起历史步骤**：侧边导航轨顶部 `☰` 入口，支持轮次关键词搜索、平滑跳转暖金声呐脉冲，以及按帧收起历史思考/执行步骤。
+- 🖱️ **对话右键快捷菜单 & `/btw` 侧边追问**：右键直达「复制」「侧边追问 (`/btw`)」「基于选区规划 (`/plan`)」「压缩上下文 (`/compact`)」「沉淀规则 (`/learn`)」「访谈对齐 (`/grill-me`)」（`Shift+右键` 放行原生菜单）。
+- 🖋️ **丝绒流式水墨渐显（CSS Highlights）**：基于原生 `CSS.highlights` 5 档渐显，0 额外 DOM 包装节点，仅在运行态按需激活，空闲 `0fps` 休眠。
+- ⚡ **物理阻尼弹簧微动效 & 流畅打字光标**：原生 CSS `linear(...)` 合成层微动效，配合读写分离 FastDOM 暖金流畅光标，零同步回流。
+- 🎛️ **顶栏轻量棱镜控制面板**：一键调节壁纸压暗暗幕、切换专注暗幕、浏览本地预设主题并复制切换命令、查看本会话轮次与估算 Token 量、独立热启停各子模块及切换 `balanced` / `performance` 性能模式。
+
+### 🛡️ 工程可靠性
+- 🔄 **跨平台开机常驻守护**：`daemon.mjs` 自动巡检皮肤、汉化与 Prism 引擎版本状态，自动过滤 `data:` 预加载页与 `devtools://`，严格尊重 `active_theme.json` 配置。
+- ⏪ **一键 100% 无损还原**：通过统一清理注册表彻底卸载皮肤、壁纸、Prism DOM、事件监听、观察器与 Highlight，秒级恢复官方原生界面。
 
 ---
 
@@ -41,13 +47,17 @@
 ### 1. 作为独立脚本运行
 
 ```bash
-# 应用「陈一一 · 阳光微热」最新真人胶片主题
+# 应用「陈一一 · 阳光微热」主题（默认开启 Prism 平衡高质模式）
 node scripts/apply_skin.mjs --theme lin-yiyi
 
-# 应用「粉蝶华裳」国风主题
-node scripts/apply_skin.mjs --theme pink-hanfu
+# 开启 Prism 极致省电模式（适合低功耗或极致帧率场景）
+node scripts/apply_skin.mjs --theme lin-yiyi --perf-mode performance
 
-# 应用「桥本有菜」日系主题
+# 仅应用毛玻璃皮肤，关闭并清理 Prism 增强套件
+node scripts/apply_skin.mjs --theme lin-yiyi --no-prism
+
+# 应用「粉蝶华裳」国风主题 / 「桥本有菜」日系主题
+node scripts/apply_skin.mjs --theme pink-hanfu
 node scripts/apply_skin.mjs --theme arina-hashimoto
 
 # 使用任意本地图片自定义换肤
@@ -56,7 +66,7 @@ node scripts/apply_skin.mjs --image "/path/to/your/wallpaper.jpg" --name "自定
 # 查看所有本地可用主题
 node scripts/list_themes.mjs
 
-# 一键还原官方原生外观
+# 一键无损还原官方原生外观（同时彻底卸载 Prism）
 node scripts/restore_skin.mjs
 
 # 安装开机与重启常驻自动注入服务:
@@ -83,9 +93,18 @@ git clone https://github.com/EdisonHuys/antigravity-skin-skill.git ~/.gemini/con
 
 安装后，在 Antigravity 聊天中即可直接通过自然语言触发：
 - *“帮我切换到陈一一壁纸”*
-- *“换个背景看看”*
+- *“开启 Prism 极致省电模式”*
+- *“关闭 Prism 只保留皮肤”*
 - *“重启后自动保持皮肤”*
 - *“还原默认皮肤”*
+
+---
+
+## ⌨️ 快捷操作（Prism 启用时）
+
+- `Alt + ↑` / `Alt + ↓`：非编辑态下在用户提问轮次间快速上下跳转。
+- `Esc`：快速关闭控制面板、会话大纲或右键快捷菜单。
+- `Shift + 右键`：在对话区临时跳过 Prism 右键菜单，呼出原生菜单。
 
 ---
 
@@ -93,42 +112,44 @@ git clone https://github.com/EdisonHuys/antigravity-skin-skill.git ~/.gemini/con
 
 ```text
 antigravity-skin-skill/
-├── SKILL.md                  # Antigravity 技能主定义文件（含制作标准 6 步流程）
-├── README.md                 # 项目使用说明
-├── active_theme.json         # 当前激活主题状态持久化配置
+├── SKILL.md                    # Antigravity 技能主定义文件（含 Prism 说明与制作标准流程）
+├── README.md                   # 项目使用说明
+├── active_theme.json           # 运行期激活主题与 Prism 状态配置（已忽略，不纳入提交）
 ├── scripts/
-│   ├── apply_skin.mjs        # 核心：CDP 样式与壁纸热注入脚本（含防重叠与去遮罩机制）
-│   ├── restore_skin.mjs      # 核心：皮肤卸载与官方默认外观还原脚本
-│   ├── daemon.mjs            # 守护进程：监听应用启动并自动注入激活主题
-│   ├── install_daemon.sh     # 守护服务安装脚本 (macOS LaunchAgent)
-│   ├── uninstall_daemon.sh   # 守护服务卸载脚本
-│   └── list_themes.mjs       # 工具：扫描并列出本地主题库
+│   ├── apply_skin.mjs          # 核心：CDP 壁纸/毛玻璃、汉化与 Prism 套件热注入脚本
+│   ├── prism_engine.js         # 核心：Obsidian Prism 零 Sidecar 前端增强引擎
+│   ├── prism_styles.js         # 核心：Obsidian Prism 暖金磨砂隔离样式生成器
+│   ├── zh_translator.js        # 核心：Antigravity 2.0 高性能剪枝中文汉化引擎
+│   ├── restore_skin.mjs        # 核心：皮肤与 Prism 全窗口无损卸载还原脚本
+│   ├── daemon.mjs              # 守护进程：自动巡检皮肤、汉化与 Prism 状态并热补丁
+│   ├── install_daemon.ps1      # Windows 常驻守护服务安装脚本
+│   ├── uninstall_daemon.ps1    # Windows 常驻守护服务卸载脚本
+│   ├── install_daemon.sh       # macOS LaunchAgent 守护服务安装脚本
+│   ├── uninstall_daemon.sh     # macOS 守护服务卸载脚本
+│   └── list_themes.mjs         # 工具：扫描并列出本地主题库
 ├── themes/
-│   ├── lin-yiyi/             # 预设主题：陈一一 · 阳光微热（真人胶片唯美壁纸）
-│   │   ├── background.jpg    # 壁纸图片
-│   │   └── theme.json        # 主题配置
-│   ├── pink-hanfu/           # 预设主题：粉蝶华裳 16:9 全景国风
-│   │   ├── background.jpg    # 壁纸图片
-│   │   └── theme.json        # 主题配置
-│   └── arina-hashimoto/      # 预设主题：桥本有菜 实景壁纸
-│       ├── background.jpg    # 壁纸图片
-│       └── theme.json        # 主题元数据
+│   ├── lin-yiyi/               # 预设主题：陈一一 · 阳光微热（及衍生系列）
+│   ├── pink-hanfu/             # 预设主题：粉蝶华裳 16:9 全景国风
+│   └── arina-hashimoto/        # 预设主题：桥本有菜 实景壁纸
 └── references/
-    └── styling_guide.md      # 底层 CSS 架构与避坑规范全景指南
+    └── styling_guide.md        # 底层 CSS 架构与避坑规范全景指南
 ```
 
 ---
 
-## 🛠️ 进阶参数
+## 🛠️ 进阶 CLI 参数
 
-`apply_skin.mjs` 支持丰富的微调参数：
-- `--theme <name>`：指定预设主题（`lin-yiyi`, `pink-hanfu`, `arina-hashimoto`）。
+`apply_skin.mjs` 支持丰富的微调参数（100% 向后兼容）：
+- `--theme <name>`：指定预设主题（如 `lin-yiyi`、`pink-hanfu`、`arina-hashimoto` 等）。
 - `--image <path>`：指定自定义图片绝对路径。
-- `--focus-x <0-1>`：壁纸横向焦点（默认 `0.72` 黄金靠右，`0.5` 为居中）。
-- `--focus-y <0-1>`：壁纸纵向焦点（默认 `0.45`）。
-- `--blur <px>`：毛玻璃磨砂模糊半径（默认 `16px`）。
+- `--name <text>` / `--tagline <text>`：自定义主题标题与标语。
+- `--focus-x <0-1>`：壁纸横向焦点（人像靠右建议 `0.72`，居中为 `0.5`）。
+- `--focus-y <0-1>`：壁纸纵向焦点（通常为 `0.45`）。
+- `--blur <px>`：毛玻璃磨砂模糊半径（默认 `16`）。
 - `--opacity <0-1>`：毛玻璃底色不透明度（默认 `0.18`）。
-- `--port <number>`：显式指定 CDP 端口（默认自动探测 `/Library/Application Support/Antigravity/DevToolsActivePort`）。
+- `--prism` / `--no-prism`：启用（默认）或禁用并清理 Obsidian Prism 增强套件。
+- `--perf-mode <balanced|performance>`：Prism 性能档位，默认 `balanced`（平衡高质）；`performance`（极致省电）关闭流式水墨与弹层高斯模糊。
+- `--port <number>`：显式指定 CDP 端口（默认自动跨平台探测 Windows `%APPDATA%` / macOS `Application Support` / Linux `.config`）。
 
 ---
 

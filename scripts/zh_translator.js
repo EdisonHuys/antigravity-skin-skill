@@ -2723,6 +2723,12 @@
       return skipCache.get(element);
     }
 
+    // 跳过显式标记免汉化或 Prism 自建节点（零翻译开销）
+    if (element.closest && element.closest('[data-antigravity-zh-skip="1"], [data-antigravity-prism-owned="1"]')) {
+      skipCache.set(element, true);
+      return true;
+    }
+
     // 保护用户自定义的项目名称（保持用户目录名原貌，严禁翻译或破坏）
     if (element.closest && element.closest('[data-project-card="true"], [data-testid="project-header"]')) {
       skipCache.set(element, true);
@@ -3090,6 +3096,10 @@
         if (skipCache.get(el)) return true;
       }
       if (el.getAttribute) {
+        if (el.getAttribute('data-antigravity-zh-skip') === '1' || el.getAttribute('data-antigravity-prism-owned') === '1') {
+          skipCache.set(el, true);
+          return true;
+        }
         const testId = el.getAttribute('data-testid');
         if (testId && (testId.includes('conversation') || testId.includes('chat') || testId.includes('user-input') || testId.includes('agent-response') || testId.includes('thinking-content') || testId.includes('virtuoso'))) {
           skipCache.set(el, true);
