@@ -282,20 +282,30 @@ async function injectZhInPage(wsUrl) {
   } catch (e) {}
 }
 
-// 构建供 Prism 热补丁使用的配置对象
+// 构建供 Prism 热补丁使用的配置对象（支持光学试管与像素伙伴配置透传）
 function buildDaemonPrismConfig(themeConfig, perfMode) {
+  const savedPrism = themeConfig && typeof themeConfig.prism === "object" ? themeConfig.prism : {};
+  const savedFeatures = savedPrism && typeof savedPrism.features === "object" ? savedPrism.features : {};
   return {
     enabled: true,
     perfMode,
     codeFoldMinLines: 48,
+    petAuroraMode: savedPrism.petAuroraMode === "always" ? "always" : "auto",
+    habitatPropMode:
+      typeof savedPrism.habitatPropMode === "string" && savedPrism.habitatPropMode.trim()
+        ? savedPrism.habitatPropMode.trim()
+        : "auto",
     features: {
-      codeFold: true,
-      outlineNav: true,
-      contextMenu: true,
-      streamInk: true,
-      smoothCaret: true,
+      codeFold: savedFeatures.codeFold !== false,
+      outlineNav: savedFeatures.outlineNav !== false,
+      contextMenu: savedFeatures.contextMenu !== false,
+      streamInk: savedFeatures.streamInk !== false,
+      smoothCaret: savedFeatures.smoothCaret !== false,
       controlPanel: true,
-      motion: true
+      motion: savedFeatures.motion !== false,
+      opticalVial: savedFeatures.opticalVial !== false,
+      pixelPets: savedFeatures.pixelPets !== false,
+      habitatProps: savedFeatures.habitatProps !== false
     },
     theme: {
       id: themeConfig.theme || "custom",

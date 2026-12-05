@@ -14,8 +14,24 @@
 "use strict";
 
 const { generatePrismCss } = require("./prism_styles.js");
+const { getPrismOpticalCode } = require("./prism_optical.js");
+const { getPrismPetsCode } = require("./prism_pets.js");
 
-const PRISM_ENGINE_VERSION = "1.0.0";
+const PRISM_ENGINE_VERSION = "1.1.0";
+
+const HABITAT_PROP_KEYS = Object.freeze([
+  "lamp",
+  "lantern",
+  "candle",
+  "campfire",
+  "crystal",
+  "starjar",
+  "cactus",
+  "hourglass",
+  "coffee",
+  "books",
+  "vinyl",
+]);
 
 /**
  * Prism 默认配置（缺失字段自动深度合并）
@@ -24,6 +40,8 @@ const PRISM_DEFAULT_CONFIG = Object.freeze({
   enabled: true,
   perfMode: "balanced", // "balanced" 平衡高质 | "performance" 极致省电
   codeFoldMinLines: 48,
+  petAuroraMode: "auto", // "auto" 自动觉醒 | "always" 常亮
+  habitatPropMode: "auto", // "auto" 随昼夜自动 | 11 款摆件 key
   features: Object.freeze({
     codeFold: true,
     outlineNav: true,
@@ -32,6 +50,9 @@ const PRISM_DEFAULT_CONFIG = Object.freeze({
     smoothCaret: true,
     controlPanel: true,
     motion: true,
+    opticalVial: true,
+    pixelPets: true,
+    habitatProps: true,
   }),
   theme: Object.freeze({
     id: "lin-yiyi",
@@ -96,11 +117,18 @@ function mergePrismConfig(rawConfig) {
         }))
     : [];
 
+  const petAuroraMode = input.petAuroraMode === "always" ? "always" : "auto";
+  const rawHabitatMode = typeof input.habitatPropMode === "string" ? input.habitatPropMode.trim() : "auto";
+  const habitatPropMode =
+    rawHabitatMode === "auto" || HABITAT_PROP_KEYS.includes(rawHabitatMode) ? rawHabitatMode : "auto";
+
   return {
     enabled: input.enabled !== false,
     perfMode,
     perfModeExplicit: Boolean(input.perfModeExplicit),
     codeFoldMinLines,
+    petAuroraMode,
+    habitatPropMode,
     features: {
       codeFold: inputFeatures.codeFold !== false,
       outlineNav: inputFeatures.outlineNav !== false,
@@ -109,6 +137,9 @@ function mergePrismConfig(rawConfig) {
       smoothCaret: inputFeatures.smoothCaret !== false,
       controlPanel: inputFeatures.controlPanel !== false,
       motion: inputFeatures.motion !== false,
+      opticalVial: inputFeatures.opticalVial !== false,
+      pixelPets: inputFeatures.pixelPets !== false,
+      habitatProps: inputFeatures.habitatProps !== false,
     },
     theme: {
       id: typeof inputTheme.id === "string" && inputTheme.id.trim() ? inputTheme.id.trim() : PRISM_DEFAULT_CONFIG.theme.id,
@@ -170,6 +201,10 @@ function prismCleanupBootstrap() {
         "data-ag-prism-sonar",
         "data-ag-prism-caret-host",
         "data-ag-prism-healed-floor",
+        "data-ag-prism-optical-host",
+        "data-ag-prism-effort-enhanced",
+        "data-ag-prism-orch-crystal",
+        "data-ag-prism-pets-host",
       ];
       for (let a = 0; a < hostAttrs.length; a++) {
         const attr = hostAttrs[a];
@@ -221,12 +256,14 @@ function prismCleanupBootstrap() {
 
 /**
  * 浏览器端 Prism 引擎主引导函数（序列化后通过 CDP 注入）
- * 严禁引用任何外部 Node 作用域变量，仅依赖入参 CONFIG / PRISM_CSS / ENGINE_VERSION。
+ * 严禁引用任何外部 Node 作用域变量，仅依赖入参 CONFIG / PRISM_CSS / ENGINE_VERSION / MOUNT_OPTICAL_FN / MOUNT_PETS_FN。
  * @param {object} CONFIG 合并后的 Prism 配置
  * @param {string} PRISM_CSS Prism 样式表字符串
  * @param {string} ENGINE_VERSION Prism 引擎版本号
+ * @param {Function} [MOUNT_OPTICAL_FN] 光学细节子模块挂载工厂
+ * @param {Function} [MOUNT_PETS_FN] 像素伙伴子模块挂载工厂
  */
-function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
+function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION, MOUNT_OPTICAL_FN, MOUNT_PETS_FN) {
   "use strict";
 
   const doc = typeof document !== "undefined" ? document : null;
@@ -491,6 +528,27 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fb;
   };
 
+  const HABITAT_PROP_OPTIONS = [
+    ["auto", "随昼夜自动轮换"],
+    ["lamp", "台灯（深夜暖光）"],
+    ["lantern", "提灯（夜行微光）"],
+    ["candle", "蜡烛（暖黄摇曳）"],
+    ["campfire", "篝火（营地火光）"],
+    ["crystal", "棱镜水晶（星芒）"],
+    ["starjar", "星光瓶（萤火）"],
+    ["cactus", "盆栽仙人掌"],
+    ["hourglass", "金砂沙漏"],
+    ["coffee", "热手冲咖啡"],
+    ["books", "精装书堆"],
+    ["vinyl", "黑胶唱片"],
+  ];
+  const HABITAT_VALID_SET = new Set(HABITAT_PROP_OPTIONS.map((item) => item[0]));
+  const normHabitatPropMode = (val, fb) => {
+    const k = typeof val === "string" ? val.trim() : "";
+    if (HABITAT_VALID_SET.has(k)) return k;
+    return fb && HABITAT_VALID_SET.has(fb) ? fb : "auto";
+  };
+
   const state = {
     perfMode: initialPerfMode,
     scrimOpacity: clampNum(
@@ -506,6 +564,16 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
       0.9
     ),
     focusDim: Boolean(savedPrefs && savedPrefs.focusDim),
+    petAuroraMode:
+      savedPrefs && (savedPrefs.petAuroraMode === "always" || savedPrefs.petAuroraMode === "auto")
+        ? savedPrefs.petAuroraMode
+        : CONFIG.petAuroraMode === "always"
+          ? "always"
+          : "auto",
+    habitatPropMode: normHabitatPropMode(
+      savedPrefs && savedPrefs.habitatPropMode != null ? savedPrefs.habitatPropMode : CONFIG.habitatPropMode,
+      "auto"
+    ),
     features: {
       codeFold: savedFeatures.codeFold != null ? Boolean(savedFeatures.codeFold) : CONFIG.features.codeFold !== false,
       outlineNav: savedFeatures.outlineNav != null ? Boolean(savedFeatures.outlineNav) : CONFIG.features.outlineNav !== false,
@@ -516,6 +584,12 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
         savedFeatures.smoothCaret != null ? Boolean(savedFeatures.smoothCaret) : CONFIG.features.smoothCaret !== false,
       controlPanel: CONFIG.features.controlPanel !== false,
       motion: savedFeatures.motion != null ? Boolean(savedFeatures.motion) : CONFIG.features.motion !== false,
+      opticalVial:
+        savedFeatures.opticalVial != null ? Boolean(savedFeatures.opticalVial) : CONFIG.features.opticalVial !== false,
+      pixelPets:
+        savedFeatures.pixelPets != null ? Boolean(savedFeatures.pixelPets) : CONFIG.features.pixelPets !== false,
+      habitatProps:
+        savedFeatures.habitatProps != null ? Boolean(savedFeatures.habitatProps) : CONFIG.features.habitatProps !== false,
     },
   };
 
@@ -529,10 +603,40 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
           scrimOpacity: state.scrimOpacity,
           surfaceAlpha: state.surfaceAlpha,
           focusDim: state.focusDim,
+          petAuroraMode: state.petAuroraMode,
+          habitatPropMode: state.habitatPropMode,
           features: { ...state.features },
         })
       );
     });
+  }
+
+  // 子模块间轻量事件总线（供光学细节与像素伙伴联动，卸载时统一清空）
+  const eventBusMap = new Map();
+  let opticalCtl = null;
+  let petsCtl = null;
+
+  function emitEvent(name, detail) {
+    if (destroyed || !name) return;
+    const set = eventBusMap.get(name);
+    if (!set || set.size === 0) return;
+    for (const handler of Array.from(set)) {
+      safe(() => handler(detail));
+    }
+  }
+
+  function onEvent(name, handler) {
+    if (!name || typeof handler !== "function") return () => {};
+    let set = eventBusMap.get(name);
+    if (!set) {
+      set = new Set();
+      eventBusMap.set(name, set);
+    }
+    set.add(handler);
+    return () => {
+      set.delete(handler);
+      if (set.size === 0) eventBusMap.delete(name);
+    };
   }
 
   // 若 CLI 显式覆盖了性能模式且与本地旧缓存不一致，立即同步回写 localStorage
@@ -2380,6 +2484,8 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
     syncOutlineTrigger();
     syncStreamInkRunningState();
     if (!canRunSmoothCaret()) hideSmoothCaret();
+    safe(() => opticalCtl && typeof opticalCtl.onPrefsChange === "function" && opticalCtl.onPrefsChange());
+    safe(() => petsCtl && typeof petsCtl.onPrefsChange === "function" && petsCtl.onPrefsChange());
   }
 
   function openControlPanel() {
@@ -2571,6 +2677,9 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
     modSec.appendChild(createEl("div", "ag-prism-section-title", "Prism 增强模块热开关"));
     const toggleList = createEl("div", "ag-prism-toggle-list");
     const featureDefs = [
+      ["opticalVial", "光学上下文试管与推理滑块"],
+      ["pixelPets", "输入框像素伙伴"],
+      ["habitatProps", "昼夜像素摆件（11 款）"],
       ["codeFold", "长代码块折叠与吸顶顶栏"],
       ["outlineNav", "会话大纲与 Alt+↑/↓ 导航"],
       ["contextMenu", "右键快捷菜单与 /btw 追问"],
@@ -2579,6 +2688,7 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
       ["motion", "阻尼弹簧微动效"],
     ];
 
+    const switchMap = {};
     for (let i = 0; i < featureDefs.length; i++) {
       const key = featureDefs[i][0];
       const label = featureDefs[i][1];
@@ -2587,6 +2697,7 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
       const sw = createEl("button", "ag-prism-switch");
       sw.type = "button";
       sw.setAttribute("role", "switch");
+      sw.setAttribute("data-feature-key", key);
       sw.setAttribute("aria-label", label);
       sw.setAttribute("aria-checked", state.features[key] ? "true" : "false");
       sw.addEventListener("click", (ev) => {
@@ -2595,10 +2706,71 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
         sw.setAttribute("aria-checked", state.features[key] ? "true" : "false");
         applyLiveFeatureChange();
       });
+      switchMap[key] = sw;
       row.appendChild(sw);
       toggleList.appendChild(row);
     }
     modSec.appendChild(toggleList);
+
+    // 4.1 昼夜像素摆件款式切换（自动 / 11 款精选）
+    const habitatRow = createEl("div", "ag-prism-control-row");
+    habitatRow.appendChild(createEl("span", "", "昼夜像素摆件款式"));
+    const habitatSelect = createEl("select", "ag-prism-select");
+    habitatSelect.setAttribute("aria-label", "昼夜像素摆件款式切换");
+    for (let i = 0; i < HABITAT_PROP_OPTIONS.length; i++) {
+      const opt = createEl("option", "", HABITAT_PROP_OPTIONS[i][1]);
+      opt.value = HABITAT_PROP_OPTIONS[i][0];
+      if (HABITAT_PROP_OPTIONS[i][0] === state.habitatPropMode) opt.selected = true;
+      habitatSelect.appendChild(opt);
+    }
+    habitatSelect.addEventListener("change", () => {
+      const chosen = normHabitatPropMode(habitatSelect.value, "auto");
+      state.habitatPropMode = chosen;
+      if (!state.features.habitatProps) {
+        state.features.habitatProps = true;
+        if (switchMap.habitatProps) switchMap.habitatProps.setAttribute("aria-checked", "true");
+      }
+      applyLiveFeatureChange();
+      const found = HABITAT_PROP_OPTIONS.find((item) => item[0] === chosen);
+      showToast("昼夜摆件已切换：" + (found ? found[1] : chosen), "ok");
+    });
+    habitatRow.appendChild(habitatSelect);
+    modSec.appendChild(habitatRow);
+
+    // 4.2 小紫猫彩虹极光模式（自动觉醒 / 常亮）
+    const auroraRow = createEl("div", "ag-prism-control-row");
+    auroraRow.appendChild(createEl("span", "", "小紫猫彩虹极光"));
+    const auroraSeg = createEl("div", "ag-prism-seg");
+    const auroraAutoBtn = createEl("button", "ag-prism-seg-btn", "自动");
+    auroraAutoBtn.type = "button";
+    const auroraAlwaysBtn = createEl("button", "ag-prism-seg-btn", "常亮");
+    auroraAlwaysBtn.type = "button";
+    const syncAuroraSeg = () => {
+      auroraAutoBtn.setAttribute("data-active", state.petAuroraMode === "auto" ? "1" : "0");
+      auroraAlwaysBtn.setAttribute("data-active", state.petAuroraMode === "always" ? "1" : "0");
+    };
+    syncAuroraSeg();
+    auroraAutoBtn.addEventListener("click", () => {
+      state.petAuroraMode = "auto";
+      syncAuroraSeg();
+      applyLiveFeatureChange();
+      showToast("小紫猫彩虹极光：已切为自动觉醒（叠塔/抚摸/共振触发）", "ok");
+    });
+    auroraAlwaysBtn.addEventListener("click", () => {
+      state.petAuroraMode = "always";
+      syncAuroraSeg();
+      if (!state.features.pixelPets) {
+        state.features.pixelPets = true;
+        if (switchMap.pixelPets) switchMap.pixelPets.setAttribute("aria-checked", "true");
+      }
+      applyLiveFeatureChange();
+      showToast("小紫猫彩虹极光：已开启全息常亮", "ok");
+    });
+    auroraSeg.appendChild(auroraAutoBtn);
+    auroraSeg.appendChild(auroraAlwaysBtn);
+    auroraRow.appendChild(auroraSeg);
+    modSec.appendChild(auroraRow);
+
     body.appendChild(modSec);
     panel.appendChild(body);
 
@@ -2612,6 +2784,11 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
       state.scrimOpacity = clampNum(CONFIG.theme?.scrimOpacity, 0, 0.65, 0);
       state.surfaceAlpha = 0.9;
       state.focusDim = false;
+      state.petAuroraMode = CONFIG.petAuroraMode === "always" ? "always" : "auto";
+      state.habitatPropMode = normHabitatPropMode(CONFIG.habitatPropMode, "auto");
+      state.features.opticalVial = CONFIG.features.opticalVial !== false;
+      state.features.pixelPets = CONFIG.features.pixelPets !== false;
+      state.features.habitatProps = CONFIG.features.habitatProps !== false;
       state.features.codeFold = CONFIG.features.codeFold !== false;
       state.features.outlineNav = CONFIG.features.outlineNav !== false;
       state.features.contextMenu = CONFIG.features.contextMenu !== false;
@@ -2807,6 +2984,8 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
     safe(syncCodeBlocks);
     safe(syncStreamInkRunningState);
     safe(healViewportScrollFloor);
+    safe(() => opticalCtl && typeof opticalCtl.sync === "function" && opticalCtl.sync());
+    safe(() => petsCtl && typeof petsCtl.sync === "function" && petsCtl.sync());
 
     stats.lastSchedulerCostMs = Number((nowMs() - t0).toFixed(2));
   }
@@ -2833,6 +3012,14 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
     if (node.getAttribute("data-antigravity-prism-owned") === "1" || node.id === ROOT_ID) return false;
     const tag = String(node.tagName || "").toUpperCase();
     if (tag === "PRE" || tag === "MAIN") return true;
+    if (node.id === "antigravity.agentSidePanelInputBox") return true;
+    if (node.hasAttribute && node.hasAttribute("data-radix-popper-content-wrapper")) return true;
+    if (
+      node.classList &&
+      (node.classList.contains("agy-overlay") || node.classList.contains("agy-composer-footer"))
+    ) {
+      return true;
+    }
     const tid = node.getAttribute("data-testid") || "";
     if (
       tid === "conversation-view" ||
@@ -2844,7 +3031,10 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
       tid === "input-cancel-button" ||
       tid === "stop-button" ||
       tid === "planner-response-text" ||
-      tid === "agent-response"
+      tid === "agent-response" ||
+      tid === "agent-input-box" ||
+      tid === "model-selector-panel" ||
+      tid === "model-selector-trigger"
     ) {
       return true;
     }
@@ -2853,7 +3043,7 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
         safe(
           () =>
             node.querySelector(
-              'pre, [data-testid="conversation-navigator"], [data-testid="pane-titlebar-toolbar"], [data-testid="title-menu-bar"], [data-testid="input-cancel-button"], [data-testid="stop-button"], [data-testid="conversation-view"]'
+              'pre, [data-testid="conversation-navigator"], [data-testid="pane-titlebar-toolbar"], [data-testid="title-menu-bar"], [data-testid="input-cancel-button"], [data-testid="stop-button"], [data-testid="conversation-view"], [data-testid="agent-input-box"], [data-testid="model-selector-panel"], [data-testid="model-selector-trigger"], .agy-composer-footer, .agy-overlay, [data-radix-popper-content-wrapper]'
             ),
           null
         )
@@ -2893,7 +3083,15 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
               const rn = m.removedNodes[j];
               if (rn && rn.nodeType === 1) {
                 const tid = rn.getAttribute("data-testid") || "";
-                if (tid === "input-cancel-button" || tid === "stop-button" || rn === triggerBtnEl || rn === outlineTriggerEl) {
+                if (
+                  tid === "input-cancel-button" ||
+                  tid === "stop-button" ||
+                  tid === "model-selector-panel" ||
+                  rn === triggerBtnEl ||
+                  rn === outlineTriggerEl ||
+                  rn.hasAttribute("data-ag-prism-optical-host") ||
+                  rn.hasAttribute("data-ag-prism-pets-host")
+                ) {
                   shouldSchedule = true;
                   break;
                 }
@@ -2908,6 +3106,68 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
     safe(() => bodyObserver.observe(doc.body, { childList: true, subtree: true }));
   }
 
+  // =========================================================================
+  // 模块 7：子模块统一装配上下文（光学细节 + 输入框像素伙伴与昼夜摆件）
+  // =========================================================================
+  const subModuleCtx = {
+    win,
+    doc,
+    portalRoot,
+    config: CONFIG,
+    getPrefs() {
+      return {
+        perfMode: state.perfMode,
+        scrimOpacity: state.scrimOpacity,
+        surfaceAlpha: state.surfaceAlpha,
+        focusDim: state.focusDim,
+        petAuroraMode: state.petAuroraMode,
+        habitatPropMode: state.habitatPropMode,
+        features: { ...state.features },
+      };
+    },
+    updatePrefs(patch) {
+      if (destroyed || !patch || typeof patch !== "object") return;
+      if (patch.perfMode === "balanced" || patch.perfMode === "performance") {
+        state.perfMode = patch.perfMode;
+      }
+      if (patch.petAuroraMode === "auto" || patch.petAuroraMode === "always") {
+        state.petAuroraMode = patch.petAuroraMode;
+      }
+      if (typeof patch.habitatPropMode === "string" && patch.habitatPropMode.trim()) {
+        state.habitatPropMode = normHabitatPropMode(patch.habitatPropMode, state.habitatPropMode);
+      }
+      if (patch.features && typeof patch.features === "object") {
+        const keys = Object.keys(state.features);
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          if (patch.features[k] != null) state.features[k] = Boolean(patch.features[k]);
+        }
+      }
+      applyLiveFeatureChange();
+    },
+    registerCleanup: registry.onCleanup,
+    registry,
+    markOwned,
+    createEl,
+    createSvg,
+    runGuardedMutation,
+    showToast,
+    triggerSlashAction,
+    collapseHistorySteps,
+    isConvRunning,
+    clampPopupPosition,
+    animateOverlayIn,
+    emitEvent,
+    onEvent,
+  };
+
+  if (typeof MOUNT_OPTICAL_FN === "function") {
+    opticalCtl = safe(() => MOUNT_OPTICAL_FN(subModuleCtx), null);
+  }
+  if (typeof MOUNT_PETS_FN === "function") {
+    petsCtl = safe(() => MOUNT_PETS_FN(subModuleCtx), null);
+  }
+
   // 注册额外清理钩子
   registry.onCleanup(() => {
     clearToast();
@@ -2919,6 +3179,11 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
     clearStreamFades();
     hideSmoothCaret();
     teardownCodeFold();
+    safe(() => opticalCtl && typeof opticalCtl.dispose === "function" && opticalCtl.dispose());
+    safe(() => petsCtl && typeof petsCtl.dispose === "function" && petsCtl.dispose());
+    opticalCtl = null;
+    petsCtl = null;
+    eventBusMap.clear();
   });
 
   // 暴露幂等全局卸载与调试接口
@@ -2936,6 +3201,10 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
       "data-ag-prism-sonar",
       "data-ag-prism-caret-host",
       "data-ag-prism-healed-floor",
+      "data-ag-prism-optical-host",
+      "data-ag-prism-effort-enhanced",
+      "data-ag-prism-orch-crystal",
+      "data-ag-prism-pets-host",
     ];
     for (let i = 0; i < hostAttrs.length; i++) {
       const nodes = qsa("[" + hostAttrs[i] + "]");
@@ -2983,6 +3252,8 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
         scrimOpacity: state.scrimOpacity,
         surfaceAlpha: state.surfaceAlpha,
         focusDim: state.focusDim,
+        petAuroraMode: state.petAuroraMode,
+        habitatPropMode: state.habitatPropMode,
         features: { ...state.features },
         modules: Object.keys(state.features).filter((k) => state.features[k]),
         stats: { ...stats },
@@ -2992,8 +3263,11 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
         hasStyle: Boolean(doc.getElementById(STYLE_ID)),
         hasRoot: Boolean(doc.getElementById(ROOT_ID)),
         isRunning: isConvRunning(),
+        optical: safe(() => (opticalCtl && typeof opticalCtl.getDebugState === "function" ? opticalCtl.getDebugState() : null), null),
+        pets: safe(() => (petsCtl && typeof petsCtl.getDebugState === "function" ? petsCtl.getDebugState() : null), null),
       };
     },
+    setPrefs: subModuleCtx.updatePrefs,
     collapseHistorySteps,
     openControlPanel,
     closeControlPanel,
@@ -3018,6 +3292,8 @@ function prismRuntimeBootstrap(CONFIG, PRISM_CSS, ENGINE_VERSION) {
 function buildPrismInjectScript(prismConfig) {
   const merged = mergePrismConfig(prismConfig);
   const css = generatePrismCss(merged);
+  const opticalFnCode = typeof getPrismOpticalCode === "function" ? getPrismOpticalCode() : "null";
+  const petsFnCode = typeof getPrismPetsCode === "function" ? getPrismPetsCode() : "null";
   return (
     "(" +
     prismRuntimeBootstrap.toString() +
@@ -3027,6 +3303,10 @@ function buildPrismInjectScript(prismConfig) {
     safeJsonSerialize(css) +
     ", " +
     safeJsonSerialize(PRISM_ENGINE_VERSION) +
+    ", " +
+    opticalFnCode +
+    ", " +
+    petsFnCode +
     ")"
   );
 }

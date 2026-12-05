@@ -51,15 +51,23 @@ $line4 = 'shell.Run cmd, 0, False'
 $vbsContent = @($line1, $line2, $line3, $line4) -join "`r`n"
 Set-Content -Path $vbsPath -Value $vbsContent -Encoding Ascii
 
-# 5. 使用 WMI 独立进程树立即启动守护进程 (脱离终端与工作区生命周期，永驻后台)
-$cmdLine = "`"$nodePath`" `"$daemonMjs`""
-$res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmdLine }
+# 5. 使用 WMI 独立进程树 + ShowWindow=0 静默拉起 VBS（既彻底脱离终端/Antigravity Job 生命周期，又零黑框常驻后台）
+$startup = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly
+$res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+    CommandLine = "wscript.exe `"$vbsPath`""
+    ProcessStartupInformation = $startup
+}
+Start-Sleep -Milliseconds 1200
 
-if ($res.ReturnValue -eq 0) {
-    Write-Host "✅ Antigravity 皮肤自启动常驻守护服务已成功注册并启动！" -ForegroundColor Green
-    Write-Host "守护进程 PID: $($res.ProcessId)" -ForegroundColor Cyan
+$daemonProc = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like "*daemon.mjs*" } |
+    Select-Object -First 1
+
+if ($res.ReturnValue -eq 0 -and $daemonProc) {
+    Write-Host "✅ Antigravity 皮肤自启动常驻守护服务已成功注册并静默启动！" -ForegroundColor Green
+    Write-Host "守护进程 PID: $($daemonProc.ProcessId)" -ForegroundColor Cyan
     Write-Host "开机自启脚本：$vbsPath"
-    Write-Host "每次打开 Antigravity 或重启电脑，均会自动为您注入当前主题。"
+    Write-Host "每次打开 Antigravity 或重启电脑，均会自动为您注入当前主题、汉化与 Obsidian Prism。"
 } else {
-    Write-Error "守护进程启动失败，错误代码: $($res.ReturnValue)"
+    Write-Error "守护进程启动失败，WMI 返回码: $($res.ReturnValue)"
 }

@@ -636,10 +636,10 @@ function generateCss({ bgDataUri, focusX, focusY, blur, opacity }) {
   }
   #antigravity\\.agentSidePanelInputBox form,
   div[id="antigravity.agentSidePanelInputBox"] form,
-  #antigravity\\.agentSidePanelInputBox > div,
-  div[id="antigravity.agentSidePanelInputBox"] > div,
-  #antigravity\\.agentSidePanelInputBox div[class*="rounded-[calc"]:not([class*="bottom-full"]),
-  div[id="antigravity.agentSidePanelInputBox"] div[class*="rounded-[calc"]:not([class*="bottom-full"]) {
+  #antigravity\\.agentSidePanelInputBox > div:not([data-antigravity-prism-owned="1"]),
+  div[id="antigravity.agentSidePanelInputBox"] > div:not([data-antigravity-prism-owned="1"]),
+  #antigravity\\.agentSidePanelInputBox div[class*="rounded-[calc"]:not([class*="bottom-full"]):not([data-antigravity-prism-owned="1"]),
+  div[id="antigravity.agentSidePanelInputBox"] div[class*="rounded-[calc"]:not([class*="bottom-full"]):not([data-antigravity-prism-owned="1"]) {
     background: transparent !important;
     background-color: transparent !important;
     box-shadow: none !important;
@@ -684,7 +684,7 @@ function generateCss({ bgDataUri, focusX, focusY, blur, opacity }) {
   #antigravity\\.agentSidePanelInputBox [contenteditable="true"]::placeholder {
     color: rgba(255, 240, 225, 0.75) !important;
   }
-  #antigravity\\.agentSidePanelInputBox button:hover {
+  #antigravity\\.agentSidePanelInputBox button:not([data-antigravity-prism-owned="1"]):hover {
     background: ${hoverGlass} !important;
     border-radius: 8px !important;
   }
@@ -1177,13 +1177,17 @@ async function main() {
   let focusY = options.focusY;
   let prismEnabled = options.prism;
   let perfMode = options.perfMode;
+  let savedPrismMeta = {};
 
   // 若未指定主题或图片，优先尝试读取已激活的主题配置（含 Prism 开关与性能模式）
   const activeThemePath = path.join(__dirname, "../active_theme.json");
-  if (!options.theme && !options.image && fs.existsSync(activeThemePath)) {
+  if (fs.existsSync(activeThemePath)) {
     try {
       const activeMeta = JSON.parse(fs.readFileSync(activeThemePath, "utf8"));
-      if (activeMeta && (activeMeta.theme || activeMeta.image)) {
+      if (activeMeta && activeMeta.prism && typeof activeMeta.prism === "object") {
+        savedPrismMeta = activeMeta.prism;
+      }
+      if (!options.theme && !options.image && activeMeta && (activeMeta.theme || activeMeta.image)) {
         if (activeMeta.theme) options.theme = activeMeta.theme;
         if (activeMeta.image) options.image = activeMeta.image;
         if (activeMeta.name) themeName = activeMeta.name;
@@ -1253,21 +1257,30 @@ async function main() {
     opacity: options.opacity
   });
 
-  // 扫描本地预设主题清单，组装 Prism 光学套件配置
+  // 扫描本地预设主题清单，组装 Prism 光学套件配置（透传光学试管与像素伙伴特性）
   const localThemes = scanLocalThemes();
+  const savedFeatures = savedPrismMeta && typeof savedPrismMeta.features === "object" ? savedPrismMeta.features : {};
   const prismConfig = {
     enabled: prismEnabled,
     perfMode,
     perfModeExplicit: Boolean(options.perfModeExplicit),
     codeFoldMinLines: 48,
+    petAuroraMode: savedPrismMeta.petAuroraMode === "always" ? "always" : "auto",
+    habitatPropMode:
+      typeof savedPrismMeta.habitatPropMode === "string" && savedPrismMeta.habitatPropMode.trim()
+        ? savedPrismMeta.habitatPropMode.trim()
+        : "auto",
     features: {
-      codeFold: true,
-      outlineNav: true,
-      contextMenu: true,
-      streamInk: true,
-      smoothCaret: true,
+      codeFold: savedFeatures.codeFold !== false,
+      outlineNav: savedFeatures.outlineNav !== false,
+      contextMenu: savedFeatures.contextMenu !== false,
+      streamInk: savedFeatures.streamInk !== false,
+      smoothCaret: savedFeatures.smoothCaret !== false,
       controlPanel: true,
-      motion: true
+      motion: savedFeatures.motion !== false,
+      opticalVial: savedFeatures.opticalVial !== false,
+      pixelPets: savedFeatures.pixelPets !== false,
+      habitatProps: savedFeatures.habitatProps !== false
     },
     theme: {
       id: options.theme || "custom",
@@ -1407,7 +1420,11 @@ async function main() {
         opacity: options.opacity,
         prism: {
           enabled: prismEnabled,
-          perfMode
+          perfMode,
+          version: PRISM_ENGINE_VERSION,
+          petAuroraMode: prismConfig.petAuroraMode,
+          habitatPropMode: prismConfig.habitatPropMode,
+          features: prismConfig.features
         },
         enabled: true,
         updatedAt: new Date().toISOString()

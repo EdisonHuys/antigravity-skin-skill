@@ -263,15 +263,36 @@ async function main() {
           if (el) el.remove();
         }
 
-        // 兜底移除全部 Prism 自建节点与状态属性
+        // 兜底移除全部 Prism 自建节点与状态属性（含光学细节与像素伙伴宿主属性）
         document.querySelectorAll('[data-antigravity-prism-owned="1"]').forEach((el) => {
           try { el.remove(); } catch (e) {}
         });
+        const hostAttrs = [
+          "data-ag-prism-code-folded",
+          "data-ag-prism-code-sticky",
+          "data-ag-prism-sonar",
+          "data-ag-prism-caret-host",
+          "data-ag-prism-healed-floor",
+          "data-ag-prism-optical-host",
+          "data-ag-prism-effort-enhanced",
+          "data-ag-prism-orch-crystal",
+          "data-ag-prism-pets-host"
+        ];
+        for (const attr of hostAttrs) {
+          document.querySelectorAll("[" + attr + "]").forEach((el) => {
+            try { el.removeAttribute(attr); } catch (e) {}
+          });
+        }
         if (document.documentElement) {
           document.documentElement.removeAttribute("data-antigravity-prism-version");
           document.documentElement.removeAttribute("data-antigravity-prism-perf");
           document.documentElement.removeAttribute("data-ag-prism-perf");
+          document.documentElement.removeAttribute("data-ag-prism-motion");
+          document.documentElement.removeAttribute("data-ag-prism-focus-dim");
           document.documentElement.style.removeProperty("--antigravity-skin-scrim");
+          document.documentElement.style.removeProperty("--ag-prism-surface-alpha");
+          document.documentElement.style.removeProperty("--ag-prism-spring-snappy");
+          document.documentElement.style.removeProperty("--ag-prism-spring-gentle");
         }
 
         // 兜底清除流式水墨渐显 CSS Highlight
@@ -297,6 +318,7 @@ async function main() {
           document.getElementById("antigravity-prism-style") ||
           document.getElementById("antigravity-prism-root") ||
           document.querySelector('[data-antigravity-prism-owned="1"]') ||
+          document.querySelector('[data-ag-prism-optical-host], [data-ag-prism-pets-host], [data-ag-prism-effort-enhanced], [data-ag-prism-orch-crystal]') ||
           (document.documentElement && document.documentElement.getAttribute("data-antigravity-prism-version"))
         );
 

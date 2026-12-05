@@ -12,6 +12,9 @@
 
 "use strict";
 
+const { getPrismOpticalCss } = require("./prism_optical.js");
+const { getPrismPetsCss } = require("./prism_pets.js");
+
 /**
  * 校验并净化 CSS 颜色/数值字符串，防止异常配置破坏样式表语法
  * @param {unknown} value 待校验值
@@ -809,6 +812,42 @@ html body pre .ag-prism-code-fold-btn[aria-expanded="false"]:hover {
   transform: translate3d(16px, 0, 0) !important;
 }
 
+#antigravity-prism-root .ag-prism-control-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding-top: 6px !important;
+  margin-top: 2px !important;
+  border-top: 1px dashed rgba(255, 222, 190, 0.14) !important;
+  font-size: 11.5px !important;
+  color: rgba(255, 245, 236, 0.90) !important;
+}
+
+#antigravity-prism-root .ag-prism-select {
+  height: 24px !important;
+  max-width: 158px !important;
+  padding: 0 8px !important;
+  border-radius: 7px !important;
+  border: 1px solid rgba(255, 222, 190, 0.24) !important;
+  background: rgba(14, 10, 22, 0.78) !important;
+  background-color: rgba(14, 10, 22, 0.78) !important;
+  color: #fff7ed !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  outline: none !important;
+  cursor: pointer !important;
+}
+
+#antigravity-prism-root .ag-prism-select:focus {
+  border-color: rgba(245, 158, 11, 0.72) !important;
+}
+
+#antigravity-prism-root .ag-prism-select option {
+  background: #16101c !important;
+  color: #ffffff !important;
+}
+
 #antigravity-prism-root .ag-prism-panel-foot {
   display: flex !important;
   align-items: center !important;
@@ -852,7 +891,11 @@ html[data-ag-prism-motion="off"] .ag-prism-switch::after {
     transition: none !important;
   }
 }
-`;
+` +
+    "\n" +
+    (typeof getPrismOpticalCss === "function" ? getPrismOpticalCss(prismConfig) : "") +
+    "\n" +
+    (typeof getPrismPetsCss === "function" ? getPrismPetsCss(prismConfig) : "");
 }
 
 module.exports = {
